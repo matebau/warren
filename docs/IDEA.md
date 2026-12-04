@@ -74,6 +74,28 @@ We don't need Scrapy (overkill for four endpoints), BeautifulSoup (the data isn'
 - **§XII.7:** GVH takes no responsibility for the data being correct, so show prices as indicative.
 - Contact: arfigyelo@gvh.hu
 
+## Planned features v1 (proposed by M, 2026-12-04)
+1. **Receipt photo and data import:** read the store name, date, line items and prices from a receipt photo and log them in the spending journal.
+2. **At least one health tracker integration:** for example, read step count and workouts from **Health Connect** on Android and compare them with spending.
+3. **Deal finder:** collect promotions from a chosen store (e.g. Lidl) or search online offers, and highlight the ones that match the user's shopping list.
+   - Árfigyelő already records loyalty-card prices, and a "previous price" whenever a retailer announces a price cut (both are defined in its terms of use), so deals at the six Árfigyelő chains come with the price data we already fetch. Store flyers and online offers are an extension on top.
+4. **Google Calendar integration:** take the user's work schedule and free time from calendar events. This can replace or support the manual work schedule.
+5. **Public event suggestions (the playful part):** if, say, an event nearby is giving out free pizza and the user is free, the app suggests it.
+
+### Health data for the first demo (M's recommendation)
+- **Android Health Connect first**, if we demo on Android.
+  - Daily steps and workouts are enough to show how spending differs on more and less active days.
+  - The data stays on the device.
+  - Google's [Health Connect Toolbox](https://developer.android.com/health-and-fitness/health-connect/test/health-connect-toolbox) lets us test without a wearable.
+  - Flet needs a small Flutter extension for this ([Flet extensions](https://flet.dev/docs/extend/user-extensions/)).
+- **Oura API:** only worth it if someone on the team has an Oura ring and its recovery metrics matter. Part of Oura's data (steps, workouts, some sleep) can sync into Health Connect anyway. Links: [Oura API](https://cloud.ouraring.com/docs/), [Oura and Health Connect](https://support.ouraring.com/hc/en-us/articles/10786105824531-Health-Connect-by-Android-Integration).
+- **Google Health API:** the first choice if the demo must reach the same Fitbit or Pixel Watch data from an iPhone or desktop.
+  - It's the cloud successor of the Fitbit Web API and can be called from Python over REST.
+  - Testing needs a Google Cloud project and OAuth setup; a public release also needs verification.
+  - Links: [about](https://developers.google.com/health/about), [setup](https://developers.google.com/health/setup), [verification](https://developers.google.com/health/app-verification).
+- **Start of the demo:** the **last 7 days' daily step count** shown next to the daily spending calculated from receipts.
+- **Before a public release:** check that Warren's specific use fits Google's approved health and fitness use cases ([Google Play policy](https://support.google.com/googleplay/android-developer/answer/12991134)).
+
 ## Tech decisions
 - **Standard stack: Python + Flet + SQLite** for initial development (decided by ZS).
 - **FastAPI and PostgreSQL** come in only when the project actually needs them, such as phone-to-desktop sync or shared server-side data.
@@ -84,4 +106,6 @@ We don't need Scrapy (overkill for four endpoints), BeautifulSoup (the data isn'
 - **eNyugta access:** how can a third-party app get a user's receipts? Is there an official API, a user-granted export, or do we scan the receipt's QR code? If none of these works, photo capture becomes the main input for the demo.
 - **Árfigyelő:** we've found how to get the data (see "Data source: Árfigyelő" below). It's still worth emailing GVH (arfigyelo@gvh.hu) to confirm that a third-party app may use it.
 - **Health-app bridges in Flet:** reading Apple HealthKit, Health Connect or Huawei Health from a Flet app may need small native pieces. Check this early.
+- **Google Calendar access:** either full OAuth through the Calendar API (more setup, and a public release needs Google verification for calendar scopes), or, for the demo, reading the calendar's private iCal (.ics) address with Python's `icalendar`. That needs no OAuth and works on every platform.
+- **Public events data source:** there's no obvious free, open feed of local events like "free pizza nearby". This needs a spike: pick one feasible source, or use curated sample events for the demo.
 - **Privacy:** health data is special-category personal data under GDPR. On-device processing where possible is both a strong selling point and less legal risk.
