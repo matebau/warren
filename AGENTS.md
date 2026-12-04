@@ -12,6 +12,24 @@ These are the instructions for any AI agent (Claude Code, Codex, Cursor and othe
 | L  | L |
 | ZS | ZS (GitHub `hasi716`) |
 
+## 0. Standard stack: Python + Flet + SQLite
+
+**Python is the main language of this project** (decided by ZS on 2026-12-04). Write app code, logic, data processing, ML and decision code, scripts and tooling in Python.
+
+| Layer | Use now (initial development) | Add only when the project actually needs it |
+|---|---|---|
+| Language | **Python** | none |
+| UI / apps (iOS, Android, macOS, Windows, Linux) | **Flet** | none |
+| Storage | **SQLite** (local, on-device) | **PostgreSQL** (shared, server-side) |
+| Backend / API | none: keep logic in the app | **FastAPI** |
+
+- **Don't add FastAPI or PostgreSQL early.** Introduce them only when there's a concrete need, for example syncing health data from phone to desktop, shared or multi-user data, or server-side jobs such as price fetching. Record the reason in the change-log entry.
+- Keep data-access code behind a small module or interface so that moving from SQLite to PostgreSQL later is easy.
+- Use another language only where a platform forces it (for example a thin native bridge to Apple HealthKit or Android Health Connect, or website markup). Keep that code minimal and explain why in the change-log entry.
+- Agents: don't introduce a new non-Python stack without the team agreeing first.
+
+The product concept lives in [docs/IDEA.md](docs/IDEA.md).
+
 ## 1. Attribution: who made a change
 
 Every commit must say which team member it was made for. Agents often commit on a human's behalf, so the git author alone isn't enough. Each commit needs **all** of the following trailers at the end of its message:
