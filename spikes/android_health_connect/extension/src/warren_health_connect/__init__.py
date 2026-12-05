@@ -7,7 +7,7 @@ import flet as ft
 
 from .contract import (
     AccessSnapshot, HistoryStatus, Metric, PermissionStatus, QueryResult, build_read_args, decode_read_result,
-    normalize_metrics,
+    SourceMode, normalize_metrics,
 )
 
 
@@ -39,25 +39,36 @@ class HealthConnect(ft.Service):
 
     async def read(
         self, start_date: date | None = None, end_date: date | None = None,
-        metrics: Iterable[Metric | str] = tuple(Metric),
+        metrics: Iterable[Metric | str] = tuple(Metric), *, source_mode: SourceMode | str | None = None,
     ) -> QueryResult:
         """Read a complete local date window, without opening a permission prompt."""
         selected = normalize_metrics(metrics)
         args = build_read_args(start_date, end_date, selected)
-        return await self._read("read", args, selected)
+        mode = SourceMode(source_mode) if source_mode is not None else None
+        if mode is not None:
+            args["source_mode"] = mode.value
+        return await self._read("read", args, selected, mode)
 
     async def read_aggregates(
         self, start_date: date, end_date: date, metrics: Iterable[Metric | str], *, toolbox_only: bool = False,
+        source_mode: SourceMode | str | None = None,
     ) -> QueryResult:
         """Read native aggregates for acquisition without scanning raw sessions."""
         selected = normalize_metrics(metrics)
         args = build_read_args(start_date, end_date, selected)
-        return await self._read("readAggregates", {**args, "toolbox_only": toolbox_only}, selected)
+        mode = SourceMode(source_mode) if source_mode is not None else None
+        if mode is not None and toolbox_only:
+            raise ValueError("Choose one source selection")
+        if mode is None:
+            args["toolbox_only"] = toolbox_only
+        else:
+            args["source_mode"] = mode.value
+        return await self._read("readAggregates", args, selected, mode)
 
-    async def _read(self, method, args, selected) -> QueryResult:
+    async def _read(self, method, args, selected, mode: SourceMode | None) -> QueryResult:
         try:
             response = await self._invoke_method(method, args, timeout=90)
-            return decode_read_result(response, selected)
+            return decode_read_result(response, selected, source_mode=mode)
         except (RuntimeError, TimeoutError, ValueError):
             return decode_read_result({"schema_version": 1, "status": "error"}, selected)
 

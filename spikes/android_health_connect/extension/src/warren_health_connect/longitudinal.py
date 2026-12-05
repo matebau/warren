@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal, Protocol
 
-from .contract import AccessSnapshot, MAX_DAYS, Metric, MetricResult, QueryResult
+from .contract import AccessSnapshot, MAX_DAYS, Metric, MetricResult, QueryResult, SourceMode, matches_source
 from .history_store import RETENTION_DAYS, HistoryRepository, StoredDay
 
 
@@ -21,6 +21,7 @@ class HistoryProvider(Protocol):
 
     async def read_aggregates(
         self, start_date: date, end_date: date, metrics: Iterable[Metric | str], *, toolbox_only: bool = False,
+        source_mode: SourceMode | str | None = None,
     ) -> QueryResult: ...
 
 
@@ -81,12 +82,22 @@ class LongitudinalHealth:
 
     def __init__(
         self, provider: HistoryProvider, repository: HistoryRepository, *, toolbox_only: bool = False,
+        source_mode: SourceMode | str | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC), timeout: float = 95,
         throttle: float = 20, on_progress: Callable[[int, int], None] | None = None,
     ):
+        mode = SourceMode(source_mode) if source_mode is not None else None
+        if mode is not None and toolbox_only:
+            raise ValueError("Choose one source selection")
+        cache_mode = repository.source_mode
+        if (mode is not None and cache_mode != mode) or (
+            mode is None and cache_mode is not None and not (toolbox_only and cache_mode == SourceMode.TOOLBOX)
+        ):
+            raise ValueError("Choose the matching source cache")
         self._provider = provider
         self._store = repository
         self._toolbox_only = toolbox_only
+        self._source_mode = mode
         self._clock = clock
         self._timeout = timeout
         self._throttle = timedelta(seconds=throttle)
@@ -185,15 +196,19 @@ class LongitudinalHealth:
             if not self._same_window(before, access, generation):
                 return self._view(before, before_floors)
             try:
+                if self._source_mode is None:
+                    request = self._provider.read_aggregates(start, end, metrics, toolbox_only=self._toolbox_only)
+                else:
+                    request = self._provider.read_aggregates(start, end, metrics, source_mode=self._source_mode)
                 result = await asyncio.wait_for(
-                    self._provider.read_aggregates(start, end, metrics, toolbox_only=self._toolbox_only), self._timeout,
+                    request, self._timeout,
                 )
             except (RuntimeError, ValueError, TimeoutError, OSError):
                 result = None
             after, after_floors = await self._recheck()
             if not self._same_window(after, access, generation):
                 return self._view(after, after_floors)
-            accepted = self._completed(result, access, start, end, metrics)
+            accepted = self._completed(result, access, start, end, metrics, self._source_mode)
             self._store.persist(start, end, accepted, set(metrics) - accepted.keys(), self._now())
         if self._on_progress is not None:
             self._on_progress(len(windows), len(windows))
@@ -208,6 +223,7 @@ class LongitudinalHealth:
     @staticmethod
     def _completed(
         result: QueryResult | None, access: AccessSnapshot, start: date, end: date, metrics: tuple[Metric, ...],
+        source_mode: SourceMode | None = None,
     ) -> dict[Metric, MetricResult]:
         if (result is None or result.status != "ok" or result.timezone != access.timezone
                 or (result.start_date, result.end_date) != (start, end)):
@@ -218,7 +234,8 @@ class LongitudinalHealth:
             series = result.metrics.get(metric)
             unit = "steps" if metric == Metric.STEPS else "seconds"
             if (series is not None and series.status in ("ok", "empty") and series.unit == unit
-                    and not series.sessions and tuple(day.date for day in series.days) == expected):
+                    and not series.sessions and tuple(day.date for day in series.days) == expected
+                    and (source_mode is None or matches_source(series, source_mode))):
                 accepted[metric] = series
         return accepted
 

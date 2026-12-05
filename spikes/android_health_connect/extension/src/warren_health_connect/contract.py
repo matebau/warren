@@ -12,6 +12,17 @@ class Metric(StrEnum):
     EXERCISE = "exercise"
 
 
+class SourceMode(StrEnum):
+    TOOLBOX = "toolbox"
+    DEMO_SEEDER = "demo_seeder"
+
+    @property
+    def package_name(self) -> str:
+        if self == SourceMode.TOOLBOX:
+            return "androidx.health.connect.client.devtool"
+        return "com.warren.demoseeder"
+
+
 QueryStatus = Literal["ok", "invalid_input", "unavailable", "update_required", "error"]
 MetricStatus = Literal["ok", "empty", "denied", "unavailable", "update_required", "error"]
 PermissionStatus = Literal["ready", "denied", "unavailable", "update_required", "error"]
@@ -90,7 +101,9 @@ def build_read_args(
     return {**args, "start_date": start_date.isoformat(), "end_date": end_date.isoformat()}
 
 
-def decode_read_result(payload: object, metrics: Iterable[Metric | str]) -> QueryResult:
+def decode_read_result(
+    payload: object, metrics: Iterable[Metric | str], *, source_mode: SourceMode | None = None,
+) -> QueryResult:
     selected = normalize_metrics(metrics)
     try:
         if not isinstance(payload, dict) or type(payload["schema_version"]) is not int:
@@ -112,9 +125,22 @@ def decode_read_result(payload: object, metrics: Iterable[Metric | str]) -> Quer
             raise ValueError
         expected = tuple(start + timedelta(days=index) for index in range((end - start).days))
         decoded = {metric: _decode_metric(rows[metric], metric, expected) for metric in selected}
+        if source_mode is not None and any(not matches_source(series, source_mode) for series in decoded.values()):
+            raise ValueError
         return QueryResult("ok", SCHEMA_VERSION, timezone, start, end, MappingProxyType(decoded))
     except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
         raise ValueError("Invalid Health Connect response") from None
+
+
+def matches_source(series: MetricResult, mode: SourceMode) -> bool:
+    """Require seeder provenance and reject foreign provenance in either scoped mode."""
+    origin = mode.package_name
+    return all(
+        day.sources == (origin,) or (not day.sources and (day.value is None or mode == SourceMode.TOOLBOX))
+        for day in series.days
+    ) and all(
+        session.source == origin for session in series.sessions
+    )
 
 
 def _decode_metric(row: dict, metric: Metric, expected: tuple[date, ...]) -> MetricResult:

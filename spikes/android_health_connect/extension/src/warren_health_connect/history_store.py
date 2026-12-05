@@ -8,10 +8,14 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from .contract import AccessSnapshot, Metric, MetricResult
+from .contract import AccessSnapshot, Metric, MetricResult, SourceMode
 
 
 RETENTION_DAYS = 90
+_SOURCE_FILES = {
+    SourceMode.TOOLBOX: "toolbox-history-v1.sqlite3",
+    SourceMode.DEMO_SEEDER: "demo-seeder-history-v1.sqlite3",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +34,7 @@ class HistoryRepository:
         self.path = Path(path)
         if not self.path.is_absolute() or str(self.path).startswith(("\\\\", "//")):
             raise ValueError("An absolute app-private SQLite path is required")
+        self.path = self.path.resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._transaction() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
@@ -45,6 +50,18 @@ class HistoryRepository:
                 db.execute("PRAGMA user_version = 1")
             elif version != 1:
                 raise ValueError("Unsupported local history schema")
+
+    @classmethod
+    def for_source(cls, storage: str | Path, source_mode: SourceMode | str) -> "HistoryRepository":
+        mode = SourceMode(source_mode)
+        path = Path(storage) / _SOURCE_FILES[mode]
+        if path.is_symlink():
+            raise ValueError("A source cache must not point at another file")
+        return cls(path)
+
+    @property
+    def source_mode(self) -> SourceMode | None:
+        return next((mode for mode, name in _SOURCE_FILES.items() if name == self.path.name.lower()), None)
 
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:

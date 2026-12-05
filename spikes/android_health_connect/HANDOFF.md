@@ -72,6 +72,27 @@ At `main` commit [`d4e3679`](https://github.com/matebau/warren/commit/d4e3679a87
 
 Use native daily Sleep duration as the daily total. It splits eligible sleep at local midnight and may exclude recorded awake stages. Raw elapsed time covers the session's full start-to-end interval. Sessions can overlap across providers, so summing their elapsed times can double count sleep. A previous night can span two dates. A future wake-day feature needs an explicit rule for attributing eligible sleep across midnight and should have its own label. For pre-purchase prediction, use only complete prior local days and data available at the time of the purchase. Retrospective backfills do not establish what was known then. The raw-session scan looks back seven additional days for overlapping starts. The provider's default history grant can restrict older data. [Measurement semantics and limits](CONNECTOR.md#measurement-semantics)
 
+## Demo seeder source
+
+For the synthetic demo, make source selection and storage consent explicit in the host. A source change must select its own coordinator and cache. Use this configuration inside the Android Flet page:
+
+```python
+from os import environ
+from pathlib import Path
+
+from warren_health_connect import HealthConnect, SourceMode
+from warren_health_connect.longitudinal import HistoryRepository, LongitudinalHealth
+
+connector = HealthConnect()
+mode = SourceMode.DEMO_SEEDER
+repository = HistoryRepository.for_source(Path(environ["FLET_APP_STORAGE_DATA"]), mode)
+history = LongitudinalHealth(connector, repository, source_mode=mode)
+```
+
+Warren queries only `com.warren.demoseeder` in this mode and stores daily values in `demo-seeder-history-v1.sqlite3`. Use the usual user-triggered per-metric grants, separate extended-history grant and separate `history.initialize()` storage consent. For live sessions, pass `source_mode=mode` to `connector.read(...)`. To switch back, select `SourceMode.TOOLBOX`, whose origin is `androidx.health.connect.client.devtool` and cache is `toolbox-history-v1.sqlite3`. The legacy `toolbox_only=True` history path remains supported. Use the selected source both for cached and live demo reads. Keep the fixture's December 5 19:00 cutoff visible in the host, including on December 6. The tested provider omitted morning portions of some overnight sessions from daily Sleep totals. Preserve missingness and use the scoped live interface to display session timing. [Native comparison](MILESTONE-5-TEST.md#reference-and-provider-results)
+
+Attila's host needs the Flet extension packaging and async integration described above to display this source. The isolated Warren harness demonstrates that configuration. The writer is a separate developer APK and the combined host should keep Warren's existing read-only permissions. [Seeder instructions](DEMO-SEEDER.md)
+
 ## Release boundary and verification
 
 The live-only example uses the three metric read permissions and keeps results in memory. The verified standalone APK has no internet permission and disables backup. Before enabling the connector in a host, audit the merged manifest, backup, logs, telemetry, data flows, and whether Flet executes locally or across a network. The optional synthetic SQLite workflow has separate consent and retention rules. Production eligibility for Warren's financial-behavior use of Health Connect remains unconfirmed and is a release gate. [Connector release gate](CONNECTOR.md#production-release-gate)

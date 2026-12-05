@@ -11,6 +11,7 @@ from warren_health_connect.contract import (
     Metric,
     MetricResult,
     QueryResult,
+    SourceMode,
 )
 from warren_health_connect.longitudinal import HistoryRepository, LongitudinalHealth
 
@@ -44,6 +45,7 @@ class FakeProvider:
         self.status = "ok"
         self.zone = ZONE
         self.records = {}
+        self.source = SOURCE
         self.calls = []
         self.fail_on = set()
         self.changed_response_zone = None
@@ -67,9 +69,9 @@ class FakeProvider:
             metrics={metric: "ready" if metric in self.granted else "denied" for metric in ALL_METRICS},
         )
 
-    async def read_aggregates(self, start, end, metrics, *, toolbox_only):
+    async def read_aggregates(self, start, end, metrics, *, toolbox_only=False, source_mode=None):
         metrics = tuple(metrics)
-        self.calls.append((start, end, metrics, toolbox_only))
+        self.calls.append((start, end, metrics, toolbox_only if source_mode is None else source_mode))
         if self.read_started is not None and (
             self.block_on_day is None or start <= self.block_on_day < end
         ):
@@ -85,7 +87,7 @@ class FakeProvider:
             days = tuple(
                 DailyValue(
                     day, self.records.get((metric, day)),
-                    (SOURCE,) if (metric, day) in self.records else (),
+                    (self.source,) if (metric, day) in self.records else (),
                 )
                 for day in day_range
             )
@@ -148,6 +150,52 @@ class LongitudinalTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(test_only for _, _, _, test_only in self.provider.calls))
         self.assertEqual((view.timezone, view.start_date, view.end_date), (ZONE, wanted[0], TODAY))
         self.assertTrue(all(day.status == "empty" and day.value is None for day in view.days))
+
+    async def test_source_caches_isolate_consent_records_and_disconnect(self):
+        toolbox = HistoryRepository.for_source(self.path.parent, SourceMode.TOOLBOX)
+        seeder = HistoryRepository.for_source(self.path.parent, SourceMode.DEMO_SEEDER)
+        self.assertEqual(toolbox.path.name, "toolbox-history-v1.sqlite3")
+        self.assertEqual(seeder.path.name, "demo-seeder-history-v1.sqlite3")
+        toolbox_connector = LongitudinalHealth(self.provider, toolbox, toolbox_only=True, clock=self.clock)
+        seeder_connector = LongitudinalHealth(
+            self.provider, seeder, source_mode=SourceMode.DEMO_SEEDER, clock=self.clock,
+        )
+        self.provider.source = SourceMode.TOOLBOX.package_name
+        day = self.provider.put(Metric.STEPS, 45, 310)
+        await toolbox_connector.initialize()
+        self.assertEqual((await seeder_connector.get_history()).status, "disconnected")
+
+        self.provider.calls.clear()
+        self.provider.source = SourceMode.DEMO_SEEDER.package_name
+        self.provider.put(Metric.STEPS, 45, 6000)
+        view = await seeder_connector.initialize()
+        self.assertTrue(self.provider.calls)
+        self.assertTrue(all(call[3] == SourceMode.DEMO_SEEDER for call in self.provider.calls))
+        self.assertEqual(self.day(view, Metric.STEPS, day).value, 6000)
+        self.assertEqual(self.day(await toolbox_connector.get_history(), Metric.STEPS, day).value, 310)
+
+        await seeder_connector.disconnect()
+        self.assertEqual((await seeder_connector.get_history()).status, "disconnected")
+        self.assertFalse(seeder.rows())
+        self.assertEqual(self.day(await toolbox_connector.get_history(), Metric.STEPS, day).value, 310)
+
+    async def test_rejects_mismatched_caches_and_foreign_provenance(self):
+        toolbox = HistoryRepository.for_source(self.path.parent, SourceMode.TOOLBOX)
+        seeder = HistoryRepository.for_source(self.path.parent, SourceMode.DEMO_SEEDER)
+        with self.assertRaises(ValueError):
+            LongitudinalHealth(self.provider, toolbox, source_mode=SourceMode.DEMO_SEEDER)
+        with self.assertRaises(ValueError):
+            LongitudinalHealth(self.provider, seeder, toolbox_only=True)
+        with self.assertRaises(ValueError):
+            LongitudinalHealth(self.provider, seeder)
+        with self.assertRaises(ValueError):
+            HistoryRepository.for_source(self.path.parent, "com.other.app")
+        connector = LongitudinalHealth(self.provider, seeder, source_mode=SourceMode.DEMO_SEEDER, clock=self.clock)
+        self.provider.source = SourceMode.TOOLBOX.package_name
+        day = self.provider.put(Metric.STEPS, 45, 100)
+        view = await connector.initialize()
+        self.assertEqual(self.day(view, Metric.STEPS, day).status, "pending")
+        self.assertNotIn((Metric.STEPS, day), seeder.rows())
 
     async def test_basic_floor_excludes_boundary_day_and_survives_reopen(self):
         self.provider.history = "denied"

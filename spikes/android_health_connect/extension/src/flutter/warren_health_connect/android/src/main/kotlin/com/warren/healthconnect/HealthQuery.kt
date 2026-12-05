@@ -27,6 +27,31 @@ internal enum class HealthMetric(
     EXERCISE("exercise", "seconds", HealthPermission.getReadPermission(ExerciseSessionRecord::class), ExerciseSessionRecord.EXERCISE_DURATION_TOTAL),
 }
 
+internal enum class HealthSource(val key: String, packageName: String) {
+    TOOLBOX("toolbox", "androidx.health.connect.client.devtool"),
+    DEMO_SEEDER("demo_seeder", "com.warren.demoseeder");
+
+    val origins = setOf(DataOrigin(packageName))
+
+    fun checkAggregateOrigins(actual: Set<DataOrigin>, hasValue: Boolean) {
+        check(origins.containsAll(actual))
+        check(this != DEMO_SEEDER || !hasValue || actual == origins)
+    }
+
+    companion object {
+        fun scope(args: Map<*, *>, aggregatesOnly: Boolean): HealthSource? {
+            if (args.containsKey("source_mode")) {
+                require(!args.containsKey("toolbox_only"))
+                return requireNotNull(entries.find { it.key == args["source_mode"] })
+            }
+            if (aggregatesOnly && requireNotNull(args["toolbox_only"] as? Boolean)) {
+                return TOOLBOX
+            }
+            return null
+        }
+    }
+}
+
 internal class HealthWindow(
     args: Map<*, *>, val zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone),
 ) {
@@ -66,13 +91,14 @@ private data class SessionValue(
 
 internal suspend fun readHealth(
     client: HealthConnectClient, metrics: List<HealthMetric>, window: HealthWindow,
-    aggregatesOnly: Boolean = false, toolboxOnly: Boolean = false,
+    aggregatesOnly: Boolean = false, source: HealthSource? = null,
 ): Map<String, Any> {
-    val initial = if (aggregatesOnly) client.permissionController.getGrantedPermissions() else emptySet()
-    val values = metrics.associateWith { metric -> readMetric(client, metric, window, aggregatesOnly, toolboxOnly) }
+    val checkHistory = aggregatesOnly || source != null
+    val initial = if (checkHistory) client.permissionController.getGrantedPermissions() else emptySet()
+    val values = metrics.associateWith { metric -> readMetric(client, metric, window, aggregatesOnly, source) }
     // Drop results if a grant was revoked while another metric was being queried.
     val current = client.permissionController.getGrantedPermissions()
-    if (aggregatesOnly && (HISTORY_PERMISSION in initial) != (HISTORY_PERMISSION in current)) {
+    if (checkHistory && (HISTORY_PERMISSION in initial) != (HISTORY_PERMISSION in current)) {
         return mapOf("schema_version" to 1, "status" to "error")
     }
     return mapOf(
@@ -86,30 +112,31 @@ internal suspend fun readHealth(
 
 private suspend fun readMetric(
     client: HealthConnectClient, metric: HealthMetric, window: HealthWindow,
-    aggregatesOnly: Boolean, toolboxOnly: Boolean,
+    aggregatesOnly: Boolean, source: HealthSource?,
 ): Map<String, Any> {
     try {
         if (metric.permission !in client.permissionController.getGrantedPermissions()) {
             return metric.failure("denied")
         }
+        val origins = source?.origins.orEmpty()
         val days = window.days.map { day ->
             val span = TimeRangeFilter.between(window.midnight(day), window.midnight(day.plusDays(1)))
-            val origins = if (toolboxOnly) setOf(DataOrigin("androidx.health.connect.client.devtool")) else emptySet()
             val aggregate = client.aggregate(AggregateRequest(setOf(metric.aggregate), span, origins))
             val value = when (metric) {
                 HealthMetric.STEPS -> aggregate[StepsRecord.COUNT_TOTAL]
                 HealthMetric.SLEEP -> aggregate[SleepSessionRecord.SLEEP_DURATION_TOTAL]?.seconds
                 HealthMetric.EXERCISE -> aggregate[ExerciseSessionRecord.EXERCISE_DURATION_TOTAL]?.seconds
             }
+            source?.checkAggregateOrigins(aggregate.dataOrigins, value != null)
             val sources = if (value == null) emptyList() else aggregate.dataOrigins.map { it.packageName }.sorted()
             mapOf("date" to day.toString(), "value" to value, "sources" to sources)
         }
         val sessions = if (aggregatesOnly) emptyList() else when (metric) {
             HealthMetric.STEPS -> emptyList()
-            HealthMetric.SLEEP -> readSessions(client, SleepSessionRecord::class, window) { record ->
+            HealthMetric.SLEEP -> readSessions(client, SleepSessionRecord::class, window, origins) { record ->
                 SessionValue(record.startTime, record.endTime, record.metadata.dataOrigin.packageName, null)
             }
-            HealthMetric.EXERCISE -> readSessions(client, ExerciseSessionRecord::class, window) { record ->
+            HealthMetric.EXERCISE -> readSessions(client, ExerciseSessionRecord::class, window, origins) { record ->
                 SessionValue(record.startTime, record.endTime, record.metadata.dataOrigin.packageName, record.exerciseType)
             }
         }
@@ -131,7 +158,7 @@ private fun HealthMetric.failure(status: String) = mapOf(
 )
 
 private suspend fun <T : Record> readSessions(
-    client: HealthConnectClient, type: KClass<T>, window: HealthWindow,
+    client: HealthConnectClient, type: KClass<T>, window: HealthWindow, origins: Set<DataOrigin>,
     toSession: (T) -> SessionValue,
 ): List<SessionValue> {
     val start = window.midnight(window.start)
@@ -140,7 +167,10 @@ private suspend fun <T : Record> readSessions(
     val range = TimeRangeFilter.between(window.midnight(window.start.minusDays(7)), end)
     val sessions = collectPageItems(
         load = { token ->
-            val page = client.readRecords(ReadRecordsRequest(type, range, pageSize = 100, pageToken = token))
+            val page = client.readRecords(ReadRecordsRequest(type, range, dataOriginFilter = origins, pageSize = 100, pageToken = token))
+            if (origins.isNotEmpty()) {
+                check(page.records.all { it.metadata.dataOrigin in origins })
+            }
             page.records to page.pageToken
         },
         id = { record -> record.metadata.id },

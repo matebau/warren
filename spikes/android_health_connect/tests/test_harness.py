@@ -1,10 +1,11 @@
 import runpy
 import unittest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 from warren_health_connect.contract import DailyValue, Metric, MetricResult, Session
+from warren_health_connect.longitudinal import CachedDay, HistoryView
 
 
 with patch("flet.run"):
@@ -39,3 +40,46 @@ class ToolboxPrecisionTests(unittest.TestCase):
         wrong_time = sleep_fixture(timedelta(minutes=1), (1740, 25260))
         self.assertFalse(HARNESS["fixture_checks"](Metric.SLEEP, wrong_source, "Europe/Budapest")["Toolbox source"])
         self.assertFalse(HARNESS["fixture_checks"](Metric.SLEEP, wrong_time, "Europe/Budapest")["start minute"])
+
+
+class DemoReportTests(unittest.TestCase):
+    def test_partial_day_provenance_empty_and_pending_are_distinct(self):
+        day = date(2026, 12, 5)
+        rows = (
+            CachedDay(Metric.STEPS, day, "ok", 14936, "steps", ("com.warren.demoseeder",), None),
+            CachedDay(Metric.SLEEP, day, "pending", None, "seconds", (), None),
+            CachedDay(Metric.EXERCISE, day, "empty", None, "seconds", (), None),
+        )
+        report = "\n".join(HARNESS["format_demo_history"](HistoryView(
+            "partial", timezone="Europe/Budapest", start_date=day, end_date=day + timedelta(1), days=rows,
+        )))
+        self.assertIn("observed through 19:00 only", report)
+        self.assertIn("Steps 14936 (matched), Sleep pending, Exercise empty (different)", report)
+        self.assertIn("verified for 1/1", report)
+        self.assertIn("2 metric-days confirmed", report)
+
+    def test_source_mismatch_does_not_render_value(self):
+        day = date(2026, 10, 21)
+        row = CachedDay(Metric.STEPS, day, "ok", 345, "steps", (HARNESS["TOOLBOX"],), None)
+        report = "\n".join(HARNESS["format_demo_history"](HistoryView(
+            "ok", start_date=day, end_date=day + timedelta(1), days=(row,),
+        )))
+        self.assertIn("Steps source unverified", report)
+        self.assertNotIn("345", report)
+
+    def test_complete_report_fingerprint_tracks_daily_facts(self):
+        day = date(2026, 10, 21)
+        populated = CachedDay(Metric.STEPS, day, "ok", 4976, "steps", ("com.warren.demoseeder",), None)
+        empty = tuple(CachedDay(metric, day, "empty", None, "seconds", (), None)
+                      for metric in (Metric.SLEEP, Metric.EXERCISE))
+
+        def summary(rows):
+            return HARNESS["format_demo_history"](HistoryView(
+                "ok", start_date=day, end_date=day + timedelta(1), days=rows,
+            ))[-1]
+
+        initial = summary((populated, *empty))
+        self.assertIn("Daily result fingerprint", initial)
+        self.assertEqual(initial, summary((*empty, populated)))
+        changed = CachedDay(Metric.STEPS, day, "ok", 4977, "steps", populated.sources, None)
+        self.assertNotEqual(initial, summary((changed, *empty)))

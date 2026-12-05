@@ -73,7 +73,7 @@ class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
         }
         var metrics = HealthMetric.entries.toList()
         var window: HealthWindow? = null
-        var toolboxOnly = false
+        var source: HealthSource? = null
         try {
             if (historyCall) {
                 require(arguments == null)
@@ -84,8 +84,8 @@ class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
                 metrics = names.map { name -> requireNotNull(HealthMetric.entries.find { it.key == name }) }
                 require(metrics.distinct().size == metrics.size)
                 val keys = when {
-                    aggregatesOnly -> setOf("metrics", "start_date", "end_date", "toolbox_only")
-                    read -> setOf("metrics", "start_date", "end_date")
+                    aggregatesOnly -> setOf("metrics", "start_date", "end_date", "toolbox_only", "source_mode")
+                    read -> setOf("metrics", "start_date", "end_date", "source_mode")
                     else -> setOf("metrics")
                 }
                 require(args.keys.all { it in keys })
@@ -93,11 +93,11 @@ class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
                     val zone = ZoneId.systemDefault()
                     val today = Instant.now().atZone(zone).toLocalDate()
                     window = HealthWindow(args, zone, today)
+                    source = HealthSource.scope(args, aggregatesOnly)
                     if (aggregatesOnly) {
                         require(args.containsKey("start_date") && args.containsKey("end_date"))
-                        require(window.start >= today.minusDays(90))
-                        toolboxOnly = requireNotNull(args["toolbox_only"] as? Boolean)
                     }
+                    require((!aggregatesOnly && source == null) || window.start >= today.minusDays(90))
                 }
             }
         } catch (_: IllegalArgumentException) {
@@ -125,7 +125,7 @@ class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
                 val client = HealthConnectClient.getOrCreate(context)
                 val query = window
                 if (query != null) {
-                    result.success(withTimeout(80_000) { readHealth(client, metrics, query, aggregatesOnly, toolboxOnly) })
+                    result.success(withTimeout(80_000) { readHealth(client, metrics, query, aggregatesOnly, source) })
                     return@launch
                 }
                 val granted = client.permissionController.getGrantedPermissions()
