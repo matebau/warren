@@ -137,6 +137,11 @@ class LongitudinalHealth:
         self._last_access: tuple | None = None
         self._last_refresh: tuple[int, date, datetime] | None = None
 
+    @property
+    def source_mode(self) -> SourceMode | None:
+        """Return the fixed synthetic source, including legacy Toolbox mode."""
+        return self._sleep_source
+
     async def initialize(self) -> HistoryView:
         """Enable local storage after explicit synthetic-demo consent and catch up."""
         self._store.enable()

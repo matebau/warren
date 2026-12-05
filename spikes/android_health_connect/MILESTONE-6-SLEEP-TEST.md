@@ -12,3 +12,5 @@ From `spikes/android_health_connect/`, set `PYTHONPATH` to the absolute `extensi
 | Nov 20 | empty | 27,000 | 27,540 |
 
 The native column is the [Milestone 5 physical baseline](MILESTONE-5-TEST.md#reference-and-provider-results). Corrected columns are canonical elapsed references. The October 25 session ran from 02:50 +02:00 to 09:24 +01:00 across the DST transition. The calendar-overlap total includes a second session that began after 22:00 that evening. [Feature API and limitations](SLEEP-FEATURES.md)
+
+The [Milestone 6 physical retest](MILESTONE-6-UI-TEST.md#physical-sleep-correction) records the observed values from the standalone Phase A build.

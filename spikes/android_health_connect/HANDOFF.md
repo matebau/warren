@@ -1,5 +1,7 @@
 # Health Connect handoff for the Flet host
 
+The [Health Data view guide](HEALTH-DATA-VIEW.md) shows how to mount the reusable menu control, wire lifecycle, and supply the matching source cache. The isolated APK exposes it alongside the existing connector diagnostics. The host owner can mount the same control in their navigation.
+
 This Android prototype uses synthetic records only. The existing [connector contract](CONNECTOR.md) documents the full return shape and the [Milestone 2 test report](MILESTONE-2-TEST.md) records the verified Android 15 phone run. The [standalone host example](examples/host_adapter.py) exercises the proposed async boundary and remains outside Attila's UI.
 
 For the newer opt-in repository and foreground launch/resume example, see the [longitudinal handoff](LONGITUDINAL.md). The live-only example and its Milestone 3 evidence remain below.

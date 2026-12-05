@@ -8,6 +8,7 @@ import flet as ft
 
 from warren_health_connect import HealthConnect, Metric, SourceMode
 from warren_health_connect.contract import MetricResult, Session
+from warren_health_connect.health_view import FixtureCoverage, create_health_view
 from warren_health_connect.longitudinal import HistoryRepository, HistoryView, LongitudinalHealth
 
 
@@ -169,8 +170,10 @@ def fixture_checks(metric: Metric, result: MetricResult, timezone: str | None) -
 def main(page: ft.Page) -> None:
     page.title = "Warren Health Connect Spike"
     page.padding = 20
-    page.scroll = ft.ScrollMode.AUTO
     connector = HealthConnect()
+    host = ft.Column(expand=True)
+    screen = "menu"
+    health_screen = None
     mode = SourceMode.TOOLBOX
     mode_label = ft.Text("Source mode: Health Connect Toolbox")
     output = ft.Text("Choose a permission or run the synthetic fixture check.", selectable=True)
@@ -385,10 +388,21 @@ def main(page: ft.Page) -> None:
 
         async def lifecycle(event):
             if event.state == ft.AppLifecycleState.RESUME:
-                if not busy:
+                if screen == "health" and health_screen is not None:
+                    opened = health_screen
+                    await opened.resume()
+                    if health_screen is opened and not opened.operation_pending:
+                        await histories[SourceMode.DEMO_SEEDER].on_resume()
+                        if health_screen is opened:
+                            await opened.resume()
+                elif screen == "diagnostics" and not busy:
                     await history_action("on_resume")()
             elif event.state in (ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE, ft.AppLifecycleState.DETACH):
-                histories[mode].on_pause()
+                if screen == "health" and health_screen is not None:
+                    health_screen.pause()
+                    histories[SourceMode.DEMO_SEEDER].on_pause()
+                elif screen == "diagnostics":
+                    histories[mode].on_pause()
 
         page.on_app_lifecycle_state_change = lifecycle
 
@@ -399,14 +413,52 @@ def main(page: ft.Page) -> None:
         ft.Button("Check synthetic fixtures", on_click=read),
         ft.OutlinedButton("Read legacy Steps", on_click=read_legacy),
     ]
-    page.add(
-        ft.Text("Health Connect", size=24),
-        ft.Text("Older history is optional. It can fill up to 90 completed days for your granted metrics."),
-        mode_label,
-        output, *buttons,
-    )
-    if histories:
-        page.run_task(history_action("on_resume"))
+    async def open_menu(_=None):
+        nonlocal screen, health_screen
+        if health_screen is not None:
+            health_screen.dispose()
+            health_screen = None
+        screen = "menu"
+        host.controls = [menu]
+        page.update()
+
+    async def open_health(_):
+        nonlocal screen, health_screen
+        screen = "health"
+        if not histories:
+            host.controls = [ft.TextButton("Back to menu", on_click=open_menu), ft.Text(
+                "Health Data uses native Health Connect on Android. This desktop harness has no provider.",
+            )]
+            page.update()
+            return
+        health_screen = create_health_view(
+            page, connector, histories[SourceMode.DEMO_SEEDER], source_mode=SourceMode.DEMO_SEEDER,
+            fixture=FixtureCoverage(datetime.fromisoformat("2026-12-05T19:00+01:00")), on_back=open_menu,
+        )
+        host.controls = [health_screen.control]
+        page.update()
+        await health_screen.mount()
+
+    async def open_diagnostics(_):
+        nonlocal screen
+        screen = "diagnostics"
+        host.controls = [ft.Column([
+            ft.TextButton("Back to menu", on_click=open_menu),
+            ft.Text("Health Connect diagnostics", size=24),
+            ft.Text("Older history is optional. It can fill up to 90 completed days for your granted metrics."),
+            mode_label, output, *buttons,
+        ], expand=True, scroll=ft.ScrollMode.AUTO)]
+        page.update()
+        if histories:
+            await history_action("on_resume")()
+
+    menu = ft.Column([
+        ft.Text("Warren", size=30, weight=ft.FontWeight.W_800),
+        ft.Button("Health Data", icon=ft.Icons.MONITOR_HEART, on_click=open_health),
+        ft.OutlinedButton("Connector diagnostics", on_click=open_diagnostics),
+    ], spacing=12)
+    host.controls = [menu]
+    page.add(host)
 
 
 ft.run(main)
