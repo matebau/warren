@@ -1,6 +1,6 @@
 # Warren Health Connect spike
 
-The current connector and harness procedures are in [Milestone 2](CONNECTOR.md). The instructions below document the original Steps-only spike at [`f0c9720`](https://github.com/matebau/warren/commit/f0c972072132bc9ffd7a87390c30728230da243a).
+Start with the [host handoff](HANDOFF.md) for integration. The [connector guide](CONNECTOR.md) describes the full contract and harness. The instructions below document the original Steps-only spike at [`f0c9720`](https://github.com/matebau/warren/commit/f0c972072132bc9ffd7a87390c30728230da243a).
 
 ## Milestone 1 reproduction
 
