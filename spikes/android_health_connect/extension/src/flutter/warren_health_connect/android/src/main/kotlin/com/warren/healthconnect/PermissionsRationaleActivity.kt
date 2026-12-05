@@ -1,0 +1,19 @@
+package com.warren.healthconnect
+
+import android.app.Activity
+import android.os.Bundle
+import android.widget.TextView
+
+class PermissionsRationaleActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(TextView(this).apply {
+            val padding = (24 * resources.displayMetrics.density).toInt()
+            setPadding(padding, padding, padding, padding)
+            textSize = 18f
+            text = "Warren uses the Steps permission to read daily totals for a local integration test. " +
+                "Warren keeps the results in memory on this device. " +
+                "You can revoke access in Health Connect's app permissions."
+        })
+    }
+}

@@ -1,0 +1,4 @@
+/app/build/
+/extension/build/
+/extension/src/*.egg-info/
+__pycache__/
