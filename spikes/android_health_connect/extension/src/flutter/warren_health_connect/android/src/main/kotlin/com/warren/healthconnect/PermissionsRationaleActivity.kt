@@ -11,7 +11,7 @@ class PermissionsRationaleActivity : Activity() {
             val padding = (24 * resources.displayMetrics.density).toInt()
             setPadding(padding, padding, padding, padding)
             textSize = 18f
-            text = "Warren uses the Steps permission to read daily totals for a local integration test. " +
+            text = "Warren reads the Steps, Sleep or Exercise data you choose for local tests with synthetic records. " +
                 "Warren keeps the results in memory on this device. " +
                 "You can revoke access in Health Connect's app permissions."
         })

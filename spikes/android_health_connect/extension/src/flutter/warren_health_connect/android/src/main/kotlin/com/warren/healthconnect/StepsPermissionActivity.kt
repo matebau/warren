@@ -18,7 +18,11 @@ class StepsPermissionActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
             try {
-                launcher.launch(setOf(readStepsPermission))
+                val permissions = intent.getStringArrayListExtra(PERMISSIONS)?.toSet().orEmpty()
+                require(permissions.isNotEmpty() && permissions.all { permission ->
+                    HealthMetric.entries.any { it.permission == permission }
+                })
+                launcher.launch(permissions)
             } catch (_: RuntimeException) {
                 setResult(ERROR)
                 finish()
@@ -28,5 +32,6 @@ class StepsPermissionActivity : ComponentActivity() {
 
     companion object {
         const val ERROR = Activity.RESULT_FIRST_USER
+        const val PERMISSIONS = "warren_requested_read_permissions"
     }
 }

@@ -1,5 +1,9 @@
 # Warren Health Connect spike
 
+The current connector and harness procedures are in [Milestone 2](CONNECTOR.md). The instructions below document the original Steps-only spike at [`f0c9720`](https://github.com/matebau/warren/commit/f0c972072132bc9ffd7a87390c30728230da243a).
+
+## Milestone 1 reproduction
+
 This Android-only Flet app reads the previous seven complete calendar days of Steps through Health Connect. It uses the phone's timezone and calculates each local midnight independently. AndroidX `StepsRecord.COUNT_TOTAL` applies Health Connect's native aggregation and source priority. A day without a total is `None`. The app uses `READ_STEPS` and keeps results in memory on the device.
 
 ## Build and install

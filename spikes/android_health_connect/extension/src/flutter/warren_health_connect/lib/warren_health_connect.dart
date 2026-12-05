@@ -24,15 +24,18 @@ class HealthConnectService extends FletService {
   }
 
   Future<dynamic> _invoke(String method, dynamic args) async {
+    if (!const {'metricStatus', 'requestPermissions', 'read'}.contains(method)) {
+      return {'schema_version': 1, 'status': 'invalid_input'};
+    }
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return {'status': 'unavailable'};
+      return {'schema_version': 1, 'status': 'unavailable'};
     }
     try {
-      return await _channel.invokeMapMethod<String, dynamic>(method);
+      return await _channel.invokeMapMethod<String, dynamic>(method, args);
     } on PlatformException {
-      return {'status': 'error'};
+      return {'schema_version': 1, 'status': 'error'};
     } on MissingPluginException {
-      return {'status': 'error'};
+      return {'schema_version': 1, 'status': 'error'};
     }
   }
 
