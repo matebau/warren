@@ -6,9 +6,6 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.time.Duration
 
-private const val MAX_OBSERVATIONS = 500
-private val retentionMillis = Duration.ofDays(30).toMillis()
-
 internal data class Observation(
     val rowId: Long,
     val observationId: String,
@@ -17,11 +14,11 @@ internal data class Observation(
     val purchase: Purchase,
     val parserVersion: Int,
 ) {
-    fun toWire() = mapOf(
+    fun toWire(source: RealSource? = null) = mapOf(
         "observation_id" to observationId,
-        "source_package" to FIXTURE_PACKAGE,
+        "source_package" to (source?.packageName ?: FIXTURE_PACKAGE),
         "source_kind" to "notification",
-        "source_mode" to SYNTHETIC_MODE,
+        "source_mode" to if (source == null) SYNTHETIC_MODE else REAL_MODE,
         "observed_at" to timestamp(observedMillis),
         "capture_at" to timestamp(capturedMillis),
         "transaction_at" to null,
@@ -39,9 +36,11 @@ internal data class Observation(
 
 internal data class ObservationPage(val items: List<Observation>, val nextBeforeId: Long?)
 
-internal class ObservationStore(context: Context) : SQLiteOpenHelper(
-    context, "warren-notification-synthetic-v1.sqlite3", null, 1,
+internal class ObservationStore(context: Context, private val source: RealSource? = null) : SQLiteOpenHelper(
+    context, "warren-notification-${source?.wire ?: SYNTHETIC_MODE}-v1.sqlite3", null, 1,
 ) {
+    private val retentionMillis = Duration.ofDays(if (source == null) 30 else 1).toMillis()
+    private val maxObservations = if (source == null) 500 else 100
     override fun onConfigure(db: SQLiteDatabase) {
         db.rawQuery("PRAGMA secure_delete = ON", null).use { it.moveToFirst() }
     }
@@ -74,7 +73,7 @@ internal class ObservationStore(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        throw IllegalStateException("Unsupported synthetic observation schema")
+        throw IllegalStateException("Unsupported observation schema")
     }
 
     fun record(event: FixtureEvent, purchase: Purchase?, rejected: Rejection?, authorized: () -> Boolean) {
@@ -111,9 +110,8 @@ internal class ObservationStore(context: Context) : SQLiteOpenHelper(
                     }
                     db.insertOrThrow("observation", null, values)
                     db.execSQL(
-                        """DELETE FROM observation WHERE generation=? AND _id NOT IN
-                            (SELECT _id FROM observation WHERE generation=? ORDER BY _id DESC LIMIT $MAX_OBSERVATIONS)""",
-                        arrayOf(generation, generation),
+                        """DELETE FROM observation WHERE _id NOT IN
+                            (SELECT _id FROM observation ORDER BY _id DESC LIMIT $maxObservations)""",
                     )
                     increment(db, generation, "accepted")
                     writeCounter(db, generation, "last_capture_at", event.capturedMillis)
@@ -164,7 +162,12 @@ internal class ObservationStore(context: Context) : SQLiteOpenHelper(
     }
 
     private fun prune(db: SQLiteDatabase, generation: Long, now: Long) {
-        db.delete("observation", "generation<>? OR captured_ms<?", arrayOf(generation.toString(), (now - retentionMillis).toString()))
+        val cutoff = (now - retentionMillis).toString()
+        if (source == null) {
+            db.delete("observation", "generation<>? OR captured_ms<?", arrayOf(generation.toString(), cutoff))
+        } else {
+            db.delete("observation", "captured_ms<?", arrayOf(cutoff))
+        }
         db.delete("counter", "generation<>?", arrayOf(generation.toString()))
     }
 

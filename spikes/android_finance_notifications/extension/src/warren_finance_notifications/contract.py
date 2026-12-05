@@ -1,4 +1,4 @@
-"""Typed version 1 contract for the synthetic notification source."""
+"""Typed version 1 contracts for scoped notification sources."""
 
 import re
 from collections.abc import Mapping
@@ -6,15 +6,22 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
 from typing import Literal, Protocol
+from unicodedata import category
 
 
 SCHEMA_VERSION = 1
 SYNTHETIC_PACKAGE = "com.warren.financefixture"
+RealSource = Literal["wallet", "revolut"]
+REAL_PACKAGES: Mapping[RealSource, str] = MappingProxyType({
+    "wallet": "com.google.android.apps.walletnfcrel",
+    "revolut": "com.revolut.revolut",
+})
 CURRENCIES = frozenset(("HUF", "EUR", "USD"))
 MAX_MINOR = 99_999_999_999
 MAX_PAGE = 100
 MAX_SQL_ID = (1 << 63) - 1
 REASONS = ("group_summary", "unrecognized_format", "invalid_event")
+REAL_REASONS = REASONS + ("no_title", "no_text", "unverified_format")
 COUNT_FIELDS = ("accepted", "rejected", "duplicates", "ambiguous_updates", "dropped", "failed")
 STATUSES = ("ok", "denied", "invalid_input", "unavailable", "error")
 ENVELOPE = {"status", "schema_version"}
@@ -32,7 +39,7 @@ class ListenerStatus:
     consent: bool = False
     granted: bool = False
     connected: bool = False
-    source_mode: Literal["synthetic", "off"] = "off"
+    source_mode: Literal["synthetic", "real", "off"] = "off"
     accepted: int = 0
     rejected: int = 0
     duplicates: int = 0
@@ -52,9 +59,9 @@ class Observation:
     amount_minor: int = field(repr=False)
     currency: str
     merchant: str = field(repr=False)
-    source_package: Literal["com.warren.financefixture"] = SYNTHETIC_PACKAGE
+    source_package: str = SYNTHETIC_PACKAGE
     source_kind: Literal["notification"] = "notification"
-    source_mode: Literal["synthetic"] = "synthetic"
+    source_mode: Literal["synthetic", "real"] = "synthetic"
     transaction_at: datetime | None = None
     direction: Literal["outgoing"] = "outgoing"
     card_alias: str | None = None
@@ -115,7 +122,7 @@ def _counter(value: object) -> int:
     return value
 
 
-def decode_status(payload: object) -> ListenerStatus:
+def decode_status(payload: object, *, source: RealSource | None = None) -> ListenerStatus:
     status = response_status(payload)
     if status != "ok":
         return ListenerStatus(status)
@@ -123,18 +130,22 @@ def decode_status(payload: object) -> ListenerStatus:
         "consent", "granted", "connected", "source_mode",
         "last_capture_at", "last_connection_at", "rejected_by_reason",
     } | set(COUNT_FIELDS)
-    if set(payload) != expected:
+    if source is not None:
+        expected.add("source")
+    if set(payload) != expected or source is not None and payload["source"] != source:
         raise ValueError("Invalid listener status")
     flags = {key: payload[key] for key in ("consent", "granted", "connected")}
     mode = payload["source_mode"]
-    if (any(type(flag) is not bool for flag in flags.values()) or mode not in ("synthetic", "off")
-            or flags["consent"] != (mode == "synthetic")):
+    expected_mode = "synthetic" if source is None else "real"
+    reason_keys = REASONS if source is None else REAL_REASONS
+    if (any(type(flag) is not bool for flag in flags.values()) or mode not in (expected_mode, "off")
+            or flags["consent"] != (mode == expected_mode)):
         raise ValueError("Invalid listener policy")
     counts = {key: _counter(payload[key]) for key in COUNT_FIELDS}
     rejected = payload["rejected_by_reason"]
-    if not isinstance(rejected, dict) or set(rejected) != set(REASONS):
+    if not isinstance(rejected, dict) or set(rejected) != set(reason_keys):
         raise ValueError("Invalid rejection counters")
-    reasons = {key: _counter(rejected[key]) for key in REASONS}
+    reasons = {key: _counter(rejected[key]) for key in reason_keys}
     captured = _optional_utc(payload["last_capture_at"])
     last_connection = _optional_utc(payload["last_connection_at"])
     if not (flags["consent"] and flags["granted"]) and (
@@ -155,12 +166,24 @@ def _synthetic_merchant(value: object) -> bool:
             and all(character.isalpha() or character in " '-" for character in name))
 
 
-def _observation(row: object) -> Observation:
+def _real_merchant(value: object) -> bool:
+    if not isinstance(value, str) or not 1 <= len(value) <= 60 or value.endswith(" "):
+        return False
+    return value[0].isalpha() and all(
+        character.isalpha() or character in " .'-" or category(character).startswith("M")
+        for character in value
+    )
+
+
+def _observation(row: object, source: RealSource | None) -> Observation:
     if not isinstance(row, dict) or set(row) != OBSERVATION_FIELDS:
         raise ValueError("Invalid observation fields")
+    package = SYNTHETIC_PACKAGE if source is None else REAL_PACKAGES[source]
+    mode = "synthetic" if source is None else "real"
+    valid_merchant = _synthetic_merchant if source is None else _real_merchant
     if (
-        row["source_package"] != SYNTHETIC_PACKAGE or row["source_kind"] != "notification"
-        or row["source_mode"] != "synthetic" or row["status"] != "provisional"
+        row["source_package"] != package or row["source_kind"] != "notification"
+        or row["source_mode"] != mode or row["status"] != "provisional"
         or row["delivery_kind"] != "live" or row["direction"] != "outgoing"
         or type(row["parser_version"]) is not int or row["parser_version"] != 1
         or any(row[key] is not None for key in ("transaction_at", "card_alias", "card_last4"))
@@ -173,16 +196,20 @@ def _observation(row: object) -> Observation:
         not isinstance(identifier, str) or not re.fullmatch(r"[a-f0-9]{64}", identifier)
         or type(amount) is not int or not 1 <= amount <= MAX_MINOR
         or not isinstance(currency, str) or currency not in CURRENCIES
-        or not _synthetic_merchant(merchant)
+        or not valid_merchant(merchant)
     ):
         raise ValueError("Invalid normalized observation")
     observed, captured = _utc(row["observed_at"]), _utc(row["capture_at"])
     if observed > captured:
         raise ValueError("Invalid observation chronology")
-    return Observation(identifier, observed, captured, amount, currency, merchant)
+    return Observation(
+        identifier, observed, captured, amount, currency, merchant, source_package=package, source_mode=mode,
+    )
 
 
-def decode_page(payload: object, *, limit: int, before_id: int | None) -> ObservationPage:
+def decode_page(
+    payload: object, *, limit: int, before_id: int | None, source: RealSource | None = None,
+) -> ObservationPage:
     status = response_status(payload)
     if status != "ok":
         return ObservationPage(status)
@@ -194,7 +221,7 @@ def decode_page(payload: object, *, limit: int, before_id: int | None) -> Observ
     page_arguments(limit, cursor)
     if cursor is not None and (len(rows) != limit or before_id is not None and cursor >= before_id):
         raise ValueError("Invalid native pagination order")
-    decoded = tuple(_observation(row) for row in rows)
+    decoded = tuple(_observation(row, source) for row in rows)
     if len({item.observation_id for item in decoded}) != len(decoded):
         raise ValueError("Repeated observation in one page")
     return ObservationPage("ok", decoded, cursor)

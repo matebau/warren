@@ -16,7 +16,8 @@ class FinanceNotificationService extends FletService {
   static const _channel = MethodChannel('com.warren.financenotifications/fixture');
   static const _methods = {
     'status', 'enableSynthetic', 'openNotificationAccessSettings',
-    'clearAndDisconnect', 'readObservations',
+    'clearAndDisconnect', 'readObservations', 'realStatus',
+    'startPilot', 'stopPilot', 'clearPilot', 'readRealObservations',
   };
 
   FinanceNotificationService({required super.control});

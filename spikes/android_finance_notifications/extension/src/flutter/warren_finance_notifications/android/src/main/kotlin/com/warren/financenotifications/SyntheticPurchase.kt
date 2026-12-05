@@ -9,10 +9,13 @@ internal const val MAX_FIXTURE_TEXT = 160
 internal const val SYNTHETIC_MODE = "synthetic"
 internal const val PARSER_VERSION = 1
 
-internal enum class Rejection(val wire: String) {
+internal enum class Rejection(val wire: String, val realOnly: Boolean = false) {
     GROUP_SUMMARY("group_summary"),
     UNRECOGNIZED_FORMAT("unrecognized_format"),
     INVALID_EVENT("invalid_event"),
+    NO_TITLE("no_title", true),
+    NO_TEXT("no_text", true),
+    UNVERIFIED_FORMAT("unverified_format", true),
 }
 
 internal data class Purchase(val currency: String, val amountMinor: Long, val merchant: String)

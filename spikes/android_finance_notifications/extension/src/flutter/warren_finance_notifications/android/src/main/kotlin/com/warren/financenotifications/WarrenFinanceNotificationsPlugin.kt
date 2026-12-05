@@ -40,14 +40,45 @@ class WarrenFinanceNotificationsPlugin : FlutterPlugin {
             "status" -> runtime::status
             "enableSynthetic" -> runtime::enable
             "clearAndDisconnect" -> runtime::clear
-            "readObservations" -> {
-                val page = parsePage(args)
+            "realStatus" -> {
+                val scope = args as? Map<*, *> ?: return result.success(envelope("invalid_input"))
+                val source = RealSource.fromWire(scope["source"]) ?: return result.success(envelope("invalid_input"))
+                if (scope.keys != setOf("source")) return result.success(envelope("invalid_input"))
+                val request: () -> NativeReply = { runtime.realStatus(source) }
+                request
+            }
+            "startPilot" -> {
+                val scope = args as? Map<*, *> ?: return result.success(envelope("invalid_input"))
+                val values = scope["sources"] as? List<*> ?: return result.success(envelope("invalid_input"))
+                if (scope.keys != setOf("sources")) return result.success(envelope("invalid_input"))
+                if (values.size !in 1..RealSource.entries.size) return result.success(envelope("invalid_input"))
+                val sources = values.map { RealSource.fromWire(it) ?: return result.success(envelope("invalid_input")) }.toSet()
+                if (sources.size != values.size) return result.success(envelope("invalid_input"))
+                val request: () -> NativeReply = { runtime.startPilot(sources) }
+                request
+            }
+            "stopPilot", "clearPilot" -> {
+                val scope = args as? Map<*, *> ?: return result.success(envelope("invalid_input"))
+                val source = RealSource.fromWire(scope["source"])
+                if (scope.keys != setOf("source") || (scope["source"] != null && source == null)) {
+                    return result.success(envelope("invalid_input"))
+                }
+                val request: () -> NativeReply = { runtime.stopPilot(source, clear = method == "clearPilot") }
+                request
+            }
+            "readObservations", "readRealObservations" -> {
+                val source = if (method == "readRealObservations") {
+                    RealSource.fromWire((args as? Map<*, *>)?.get("source"))
+                        ?: return result.success(envelope("invalid_input"))
+                } else null
+                val arguments = if (source != null) (args as Map<*, *>).filterKeys { it != "source" } else args
+                val page = parsePage(arguments)
                 if (page == null) {
                     result.success(envelope("invalid_input"))
                     return
                 }
                 val (beforeId, limit) = page
-                val request: () -> NativeReply = { runtime.read(beforeId, limit) }
+                val request: () -> NativeReply = { runtime.read(beforeId, limit, source) }
                 request
             }
             else -> {
@@ -55,7 +86,7 @@ class WarrenFinanceNotificationsPlugin : FlutterPlugin {
                 return
             }
         }
-        if (method != "readObservations" && args != null) {
+        if (method in setOf("status", "enableSynthetic", "clearAndDisconnect") && args != null) {
             result.success(envelope("invalid_input"))
             return
         }
@@ -70,7 +101,7 @@ class WarrenFinanceNotificationsPlugin : FlutterPlugin {
             main.post {
                 if (attachment !== owner) return@post
                 val generation = reply.privateGeneration
-                result.success(if (generation == null || runtime.authorizeRead(generation)) reply.fields else envelope("denied"))
+                result.success(if (generation == null || runtime.authorizeRead(generation, reply.privateSource)) reply.fields else envelope("denied"))
             }
         }
         if (!accepted) result.success(envelope("error"))

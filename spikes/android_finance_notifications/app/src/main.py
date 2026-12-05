@@ -1,6 +1,7 @@
-"""Synthetic-only Finance Notification Spike diagnostics."""
+"""Local Finance Notification Spike diagnostics."""
 
-from datetime import datetime
+import asyncio
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import flet as ft
@@ -11,7 +12,7 @@ from warren_finance_notifications import FinanceNotifications, ListenerStatus, O
 DISCLOSURE = (
     "Android notification access is broad and may expose private messages. "
     "Warren reads content only from the Warren synthetic fixture emitter and keeps "
-    "normalized provisional observations on this device. Real Google Wallet capture is disabled."
+    "normalized provisional observations on this device in synthetic mode."
 )
 BUDAPEST = ZoneInfo("Europe/Budapest")
 
@@ -207,20 +208,232 @@ class Diagnostic:
         return controls
 
 
+MILLISECOND = timedelta(milliseconds=1)
+SOURCE_NAMES = {"wallet": "Google Wallet", "revolut": "Revolut"}
+
+
+class PilotDiagnostic:
+    def __init__(self, page, connector):
+        self.page = page
+        self.connector = connector
+        self.root = ft.Column(expand=True, scroll=ft.ScrollMode.AUTO, spacing=12)
+        self.selected = {source: ft.Checkbox(label=name, value=False) for source, name in SOURCE_NAMES.items()}
+        self.states = {}
+        self.records = {}
+        self.foreground = False
+        self.busy = False
+        self.generation = 0
+        self.note = ""
+
+    def active_sources(self):
+        return tuple(source for source, state in self.states.items() if state.consent)
+
+    def pause(self):
+        self.foreground = False
+        self.generation += 1
+        self.states = {}
+        self.records = {}
+        self.render()
+
+    async def resume(self):
+        self.foreground = True
+        await self.refresh()
+
+    async def refresh(self, _=None, *, action=None, cursor=None):
+        if not self.foreground or self.busy:
+            return
+        self.busy = True
+        generation = self.generation
+        self.records = {}
+        self.render()
+        try:
+            self.note = ""
+            if action is not None and await action() != "ok":
+                self.note = "The action could not complete. Check the listener grant and synthetic mode, then try again."
+            states = {}
+            records = {}
+            for source in SOURCE_NAMES:
+                state = await self.connector.real_status(source)
+                if state.consent and state.granted and state.connected:
+                    before_id = cursor[1] if cursor is not None and cursor[0] == source else None
+                    records[source] = await self.connector.read_real_observations(source, before_id=before_id)
+                    state = await self.connector.real_status(source)
+                states[source] = state
+            if generation == self.generation:
+                self.states = states
+                self.records = records
+                if not self.active_sources():
+                    for checkbox in self.selected.values():
+                        checkbox.value = False
+        finally:
+            self.busy = False
+            if generation == self.generation and self.foreground:
+                self.render()
+            elif self.foreground:
+                await self.refresh()
+
+    async def watch_access(self):
+        while True:
+            await asyncio.sleep(2)
+            if not self.foreground or self.busy:
+                continue
+            generation = self.generation
+            for source in self.active_sources():
+                if self.busy or generation != self.generation:
+                    break
+                state = await self.connector.real_status(source)
+                if generation == self.generation and not self.busy and not (
+                    state.consent and state.granted and state.connected
+                ):
+                    self.records.pop(source, None)
+                    self.states[source] = state
+                    self.render()
+
+    async def start(self, _):
+        sources = tuple(source for source, checkbox in self.selected.items() if checkbox.value)
+        if not sources:
+            self.note = "Select the sources you explicitly consent to before starting."
+            self.render()
+            return
+        await self.refresh(action=lambda: self.connector.start_pilot(*sources))
+
+    async def stop(self, _):
+        await self.refresh(action=self.connector.stop_pilot)
+
+    def confirm_clear(self, source=None):
+        scope = SOURCE_NAMES[source] if source else "both pilot sources"
+
+        async def confirmed(_):
+            self.page.pop_dialog()
+            await self.refresh(action=lambda: self.connector.stop_pilot(source, clear=True))
+
+        self.page.show_dialog(ft.AlertDialog(
+            title=ft.Text(f"Clear local observations for {scope}?"),
+            content=ft.Text("This stops capture for the selected scope and clears its app-private pilot cache."),
+            modal=True,
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.Button("Clear and disconnect", on_click=confirmed),
+            ],
+        ))
+
+    def source_controls(self, source):
+        status = self.states.get(source, ListenerStatus("error"))
+        rows = self.records.get(source, ObservationPage("denied"))
+        controls = [ft.Text(SOURCE_NAMES[source], weight=ft.FontWeight.W_700)]
+        if status.status != "ok":
+            controls.append(ft.Text("Source status unavailable."))
+        else:
+            controls.append(ft.Text(
+                f"Local consent {'On' if status.consent else 'Off'} ? "
+                f"Android grant {'On' if status.granted else 'Off'} ? "
+                f"Listener {'Connected' if status.connected else 'Disconnected'}"
+            ))
+        if status.consent and status.granted and status.connected:
+            async def stop_source(_):
+                await self.refresh(action=lambda: self.connector.stop_pilot(source))
+
+            async def older(_):
+                await self.refresh(cursor=(source, rows.next_before_id))
+
+            reasons = status.rejected_by_reason
+            controls += [
+                ft.Text(f"Last listener connection {display_time(status.last_connection_at)}"),
+                ft.Text(f"Accepted {status.accepted} ? Rejected {status.rejected} ? Duplicates {status.duplicates}"),
+                ft.Text(f"Ambiguous {status.ambiguous_updates} ? Dropped {status.dropped} ? Failed {status.failed}"),
+                ft.Text(
+                    f"Parser ? Unknown {reasons.get('unrecognized_format', 0)} ? "
+                    f"Unverified grammar {reasons.get('unverified_format', 0)} ? "
+                    f"Title missing or unusable {reasons.get('no_title', 0)} ? "
+                    f"Text missing or unusable after title match {reasons.get('no_text', 0)}"
+                ),
+                ft.OutlinedButton(f"Stop {SOURCE_NAMES[source]}", on_click=stop_source),
+            ]
+            if rows.status == "ok" and rows.observations:
+                for row in rows.observations:
+                    delay_ms = (row.capture_at - row.observed_at) // MILLISECOND
+                    controls.append(ft.Text(f"{display_observation(row)}\nPost to capture {delay_ms} ms"))
+                if rows.next_before_id is not None:
+                    controls.append(ft.OutlinedButton(f"Older {SOURCE_NAMES[source]} observations", on_click=older))
+            elif rows.status == "ok":
+                controls.append(ft.Text("No authorized observations."))
+        controls.append(ft.OutlinedButton(
+            f"Clear {SOURCE_NAMES[source]} cache", on_click=lambda _: self.confirm_clear(source),
+        ))
+        return controls
+
+    def render(self):
+        controls = [ft.Text("Real purchase pilot", size=24, weight=ft.FontWeight.W_700)]
+        if self.foreground:
+            controls.extend([
+                ft.Text(
+                    "Android notification access is broad. Select only your own sources to authorize a 15-minute "
+                    "local window. Warren checks only new posts while connected and only stores recognized purchase "
+                    "fields in app-private, unencrypted SQLite. Delivery may be incomplete. Use the clear controls "
+                    "to delete the pilot cache."
+                ),
+                ft.Text("Wallet and Revolut formats are unverified. Unknown or unverified formats produce only safe counters."),
+            ])
+            if self.busy:
+                controls.append(ft.ProgressBar())
+            else:
+                controls.append(ft.OutlinedButton("Refresh pilot", on_click=self.refresh))
+                if self.active_sources():
+                    controls.append(ft.Button("Stop pilot", on_click=self.stop))
+                else:
+                    controls.extend(self.selected.values())
+                    controls.append(ft.Button("Start selected 15-minute pilot", on_click=self.start))
+                controls.append(ft.OutlinedButton("Clear both pilot caches", on_click=lambda _: self.confirm_clear()))
+                for source in SOURCE_NAMES:
+                    controls.extend(self.source_controls(source))
+                if self.note:
+                    controls.append(ft.Text(self.note))
+        self.root.controls = controls
+        try:
+            if self.root.page is self.page:
+                self.root.update()
+        except RuntimeError:
+            pass
+
+
 def main(page: ft.Page) -> None:
     page.title = "Warren Finance Notification Spike"
     page.padding = 20
-    view = Diagnostic(page, FinanceNotifications())
+    connector = FinanceNotifications()
+    synthetic = Diagnostic(page, connector)
+    pilot = PilotDiagnostic(page, connector)
+    current = synthetic
+    content = ft.Column([synthetic.root], expand=True)
+
+    async def show(target):
+        nonlocal current
+        if current is target:
+            return
+        current.pause()
+        current = target
+        content.controls = [current.root]
+        content.update()
+        await current.resume()
+
+    async def show_synthetic(_):
+        await show(synthetic)
+
+    async def show_pilot(_):
+        await show(pilot)
 
     async def lifecycle(event):
         if event.state == ft.AppLifecycleState.RESUME:
-            await view.resume()
+            await current.resume()
         elif event.state in (ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE, ft.AppLifecycleState.DETACH):
-            view.pause()
+            current.pause()
 
     page.on_app_lifecycle_state_change = lifecycle
-    page.add(view.root)
-    page.run_task(view.refresh)
+    page.add(ft.Row([
+        ft.TextButton("Synthetic fixtures", on_click=show_synthetic),
+        ft.TextButton("Real purchase pilot", on_click=show_pilot),
+    ], wrap=True), content)
+    page.run_task(synthetic.refresh)
+    page.run_task(pilot.watch_access)
 
 
 ft.run(main)
