@@ -1,0 +1,41 @@
+import type { ShellDict } from "../en/shell";
+
+export const shellHu = {
+  skip: "Ugrás a tartalomra",
+  nav: {
+    label: "Főmenü",
+    home: "Warren, főoldal",
+    about: "Rólunk",
+    test: "Teszt",
+    download: "Letöltés",
+    contact: "Kapcsolat",
+    cta: "Próbáld ki",
+    menuOpen: "Menü megnyitása",
+    menuClose: "Menü bezárása",
+  },
+  locale: { label: "Nyelv", en: "Angol", hu: "Magyar" },
+  notFound: {
+    title: "Az oldal nem található",
+    body: "Ez a cím nem vezet sehová. Lehet, hogy az oldal máshová költözött, vagy elírás van a linkben.",
+    home: "Vissza a főoldalra",
+    demo: "Próbáld ki a demót",
+  },
+  noscript: { demo: "A demó futtatásához JavaScript kell. Kapcsold be ezen az oldalon, majd töltsd újra, vagy olvasd el a főoldalon, hogyan működik a Warren." },
+  microtext: "WARREN · 10,5 Ó MŰSZAK · 2 140 LÉPÉS · 6 890 FT ·",
+  footer: {
+    tagline: "A nyugta mögötti napot is látja.",
+    product: "Termék",
+    company: "Warren",
+    legal: "Jogi",
+    test: "Próbáld ki",
+    download: "Letöltés",
+    about: "Rólunk",
+    contact: "Kapcsolat",
+    github: "GitHub",
+    privacy: "Adatkezelés",
+    legalNotice: "Impresszum",
+    madeFor: "Az AI Hackathon 2026‑ra készült",
+    copyright: "© 2026 Warren csapat",
+    apple: "Az iPhone az Apple Inc. védjegye, az Egyesült Államokban és más országokban bejegyezve.",
+  },
+} satisfies ShellDict;

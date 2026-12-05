@@ -1,0 +1,174 @@
+@import "tailwindcss";
+
+/* ── Design tokens: Security Print world (owned by the orchestrator) ── */
+@theme {
+  /* Paper and ink */
+  --color-paper: #ffffff;
+  --color-paper-tint: #f4f7ff;
+  --color-ink: #0a1a3a;
+  --color-ink-muted: #3b4a6b; /* secondary text, tinted from the blue (8.9:1 on white) */
+  --color-line: #c9d3ee; /* hairline borders */
+
+  /* Structure: intaglio blue */
+  --color-intaglio: #0b2a8a; /* primary actions, guilloché, blue fields (white text 12:1) */
+  --color-intaglio-deep: #071d63; /* hover/pressed */
+  --color-blue-bright: #2f6bff; /* links and accents on blue fields only */
+
+  /* Foil accents: fills behind ink, never text on white */
+  --color-teal: #12c9b2; /* positive delta fill, rosette strand */
+  --color-teal-ink: #0b6f63; /* teal-family text on white when needed (5.6:1) */
+  --color-lime: #c8f35a; /* action and saving: highlighter, best option, CTA on blue */
+
+  /* Type */
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --text-display: clamp(2.75rem, 1.1rem + 5.4vw, 6rem);
+  --text-display--line-height: 0.96;
+  --text-h2: clamp(2rem, 1.2rem + 2.6vw, 3.5rem);
+  --text-h2--line-height: 1;
+  --text-h3: clamp(1.25rem, 1.05rem + 0.7vw, 1.625rem);
+  --text-h3--line-height: 1.15;
+  --text-lead: clamp(1.0625rem, 1rem + 0.35vw, 1.25rem);
+  --text-lead--line-height: 1.5;
+  --text-micro: 0.625rem;
+  --text-micro--line-height: 1.2;
+
+  /* Shape and motion */
+  --radius-panel: 1.25rem;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ── World type roles: Archivo's width axis carries the security-print voice ── */
+@utility type-display {
+  font-stretch: 125%;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+@utility type-heading {
+  font-stretch: 112%;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+@utility type-micro {
+  font-stretch: 62%;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+}
+@utility type-serial {
+  font-stretch: 75%;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  font-variant-numeric: tabular-nums;
+}
+@utility highlight-lime {
+  /* Highlighter band behind ink, the world's only emphasis mark */
+  background-image: linear-gradient(transparent 58%, var(--color-lime) 58%, var(--color-lime) 92%, transparent 92%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* ── Browser surfaces carry the world (base rules below are the shell agent's) ── */
+@layer base {
+  html {
+    color: var(--color-ink);
+    background: var(--color-paper);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-text-size-adjust: 100%;
+  }
+  ::selection {
+    background: var(--color-lime);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-intaglio);
+    outline-offset: 2px;
+  }
+}
+
+/* ── Shell base styles go below this line (warren-web-shell) ── */
+
+:root {
+  --foil-w: 10px;
+  --nav-h: 4.25rem;
+}
+@media (min-width: 768px) {
+  :root {
+    --foil-w: 22px;
+  }
+}
+
+@layer base {
+  html {
+    scroll-padding-top: calc(var(--nav-h) + 1rem);
+    scrollbar-color: var(--color-intaglio) var(--color-paper-tint);
+    scrollbar-width: thin;
+  }
+  body {
+    /* The foil stripe owns the right edge; content and full-bleed fields stop at it. */
+    padding-right: var(--foil-w);
+    line-height: 1.5;
+    caret-color: var(--color-intaglio);
+    background: var(--color-paper);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  a {
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+  }
+  /* Focus on blue fields must not vanish into the field. */
+  [data-field="blue"] :focus-visible,
+  [data-field="blue"]:focus-visible {
+    outline-color: var(--color-lime);
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--color-paper-tint);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-intaglio);
+    border-radius: 999px;
+    border: 2px solid var(--color-paper-tint);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
+}
+
+/* Foil stripe: iridescent teal to lime band on the right edge, decorative only. */
+.foil-stripe {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--foil-w);
+  z-index: 60;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(180deg, rgb(255 255 255 / 0.18) 0 1px, transparent 1px 5px),
+    linear-gradient(180deg, var(--color-teal), var(--color-lime) 35%, var(--color-teal) 62%, var(--color-lime));
+}

@@ -1,0 +1,18 @@
+/* Re-engraving: each stamp of the rosette draws in from nothing. Only stroke-dashoffset animates. */
+@keyframes engrave {
+  from {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .engrave use {
+    animation: engrave 600ms var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)) backwards;
+    animation-delay: calc(var(--layer-delay, 0ms) * 0.3 + min(var(--i, 0), 10) * 25ms);
+  }
+}
