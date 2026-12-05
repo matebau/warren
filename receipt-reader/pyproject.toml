@@ -1,0 +1,29 @@
+[project]
+name = "warren-receipts"
+version = "0.1.2"
+requires-python = ">=3.12"
+dependencies = [
+    "flet==1.1.4",
+    "flet-camera==1.1.4",
+    "flet-permission-handler==1.1.4",
+    "flet-secure-storage==1.1.4",
+    "google-genai>=3.3,<4",
+]
+
+[dependency-groups]
+dev = ["flet-cli==1.1.4", "flet-desktop==1.1.4"]
+
+[tool.flet]
+product = "Warren Receipts"
+org = "com.warren"
+build_number = 3
+
+[tool.flet.app]
+path = "."
+exclude = [
+    "receipt_base_key.py", "receipt_gui.pyw", "images", "output",
+    "apk-releases", "build_apk.ps1", "androidfeedback",
+]
+
+[tool.flet.android.permission]
+"android.permission.CAMERA" = true

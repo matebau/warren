@@ -1,0 +1,9 @@
+/receipt_base_key.py
+/__pycache__/
+/.venv/
+/.flet/
+/build/
+/apk-releases/
+/images/
+/output/
+/androidfeedback/

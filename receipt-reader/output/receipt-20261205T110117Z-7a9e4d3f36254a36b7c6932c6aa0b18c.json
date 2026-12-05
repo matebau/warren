@@ -1,0 +1,92 @@
+{
+  "merchant": "LIDL MAGYARORSZÁG BT.",
+  "date": "2026-12-01",
+  "items": [
+    {
+      "name": "Kutyapiszok zacskó",
+      "quantity": null,
+      "unit": null,
+      "unit_price": null,
+      "line_total": 479.0
+    },
+    {
+      "name": "Vajkrém póréhag(3)",
+      "quantity": null,
+      "unit": null,
+      "unit_price": null,
+      "line_total": 599.0
+    },
+    {
+      "name": "Tilsiti sajtszelet",
+      "quantity": null,
+      "unit": null,
+      "unit_price": null,
+      "line_total": 1099.0
+    },
+    {
+      "name": "Sertés combsonka",
+      "quantity": null,
+      "unit": null,
+      "unit_price": null,
+      "line_total": 1119.0
+    },
+    {
+      "name": "Sertés combsonka",
+      "quantity": null,
+      "unit": null,
+      "unit_price": null,
+      "line_total": 1119.0
+    },
+    {
+      "name": "Sogni di Speck",
+      "quantity": null,
+      "unit": null,
+      "unit_price": null,
+      "line_total": 999.0
+    },
+    {
+      "name": "Sogni di Speck",
+      "quantity": null,
+      "unit": null,
+      "unit_price": null,
+      "line_total": 999.0
+    },
+    {
+      "name": "Menthol & Eukalypt",
+      "quantity": null,
+      "unit": null,
+      "unit_price": null,
+      "line_total": 359.0
+    },
+    {
+      "name": "Menthol & Eukalypt",
+      "quantity": null,
+      "unit": null,
+      "unit_price": null,
+      "line_total": 359.0
+    },
+    {
+      "name": "Kesudió XXL",
+      "quantity": null,
+      "unit": null,
+      "unit_price": null,
+      "line_total": 2499.0
+    },
+    {
+      "name": "Körte Confere. kg",
+      "quantity": 0.828,
+      "unit": "KG",
+      "unit_price": 555.0,
+      "line_total": 460.0
+    },
+    {
+      "name": "Noszt. kif sajttal",
+      "quantity": 8.0,
+      "unit": "DB",
+      "unit_price": 139.0,
+      "line_total": 1112.0
+    }
+  ],
+  "total": 11202.0,
+  "currency": "HUF"
+}
