@@ -1,4 +1,4 @@
-"""Flet receipt reader for Android and desktop."""
+"""Warren document imports for Android and desktop."""
 
 import asyncio
 import os
@@ -9,6 +9,9 @@ import flet_camera as fc
 import flet_permission_handler as fph
 import flet_secure_storage as fss
 
+from bank_statement import BankStatement, extract_statement, iter_saved_statements, save_statement
+from bank_statement_parser import parse_statement_pdf
+from chat_view import create_chat_view
 from read_receipt import (
     IMAGE_TYPES,
     OUTPUT_DIR,
@@ -19,6 +22,7 @@ from read_receipt import (
     receipt_items_summary,
     save_receipt,
 )
+from warren_chat import ChatStore
 
 
 def receipt_total_text(receipt: Receipt) -> str:
@@ -77,6 +81,87 @@ def saved_receipts_dialog(page: ft.Page, receipts: list[Receipt]) -> ft.AlertDia
     )
 
 
+def saved_statements_dialog(page: ft.Page, statements: list[BankStatement]) -> ft.AlertDialog:
+    async def close(event) -> None:
+        page.pop_dialog()
+
+    def statement_tile(statement: BankStatement) -> ft.ListTile:
+        title = f"Sample · {statement.filename}" if statement.is_sample else statement.filename
+
+        async def open_statement(event) -> None:
+            rows = []
+            for transaction in statement.transactions:
+                amount = format(transaction.amount, "f") if transaction.amount is not None else "—"
+                rows.append(ft.DataRow(cells=[
+                    ft.DataCell(ft.Text(str(transaction.date or "—"))),
+                    ft.DataCell(ft.Text(transaction.description or "—")),
+                    ft.DataCell(ft.Text(f"{amount} {transaction.currency or ''}".strip())),
+                ]))
+            content = ft.Text("No transactions extracted.")
+            if rows:
+                content = ft.Row([ft.DataTable(
+                    columns=[
+                        ft.DataColumn(ft.Text("Date")),
+                        ft.DataColumn(ft.Text("Description")),
+                        ft.DataColumn(ft.Text("Amount"), numeric=True),
+                    ],
+                    rows=rows,
+                    column_spacing=12,
+                    horizontal_margin=0,
+                )], scroll=ft.ScrollMode.AUTO)
+            page.show_dialog(ft.AlertDialog(
+                title=ft.Text(title),
+                content=ft.Container(width=460, content=content),
+                scrollable=True,
+                actions=[ft.TextButton("Close", on_click=close)],
+            ))
+
+        return ft.ListTile(
+            title=ft.Text(title),
+            subtitle=ft.Text(f"{len(statement.transactions)} transactions"),
+            on_click=open_statement,
+        )
+
+    content = ft.Column([statement_tile(statement) for statement in statements], tight=True)
+    if not statements:
+        content.controls.append(ft.Text("No bank statements saved yet."))
+    return ft.AlertDialog(
+        title=ft.Text("Saved bank statements"),
+        content=ft.Container(width=460, content=content),
+        scrollable=True,
+        actions=[ft.TextButton("Close", on_click=close)],
+    )
+
+
+async def confirm_statement_send(page: ft.Page, *, is_sample: bool) -> bool:
+    choice = asyncio.get_running_loop().create_future()
+
+    async def dismiss(event) -> None:
+        if not choice.done():
+            choice.set_result(False)
+
+    async def cancel(event) -> None:
+        await dismiss(event)
+        page.pop_dialog()
+
+    async def send(event) -> None:
+        if not choice.done():
+            choice.set_result(True)
+        page.pop_dialog()
+
+    message = (
+        "The placeholder parser produced sample transactions. Send only the sample text to Gemini?"
+        if is_sample else "Send the text extracted from this bank statement to Gemini?"
+    )
+    page.show_dialog(ft.AlertDialog(
+        title=ft.Text("Send to Gemini?"),
+        content=ft.Text(message),
+        actions=[ft.TextButton("Cancel", on_click=cancel), ft.Button("Send", on_click=send)],
+        on_dismiss=dismiss,
+    ))
+    return await choice
+
+
 async def keep_duplicate(page: ft.Page, saved: Receipt, new: Receipt) -> bool:
     choice = asyncio.get_running_loop().create_future()
 
@@ -130,7 +215,7 @@ async def keep_duplicate(page: ft.Page, saved: Receipt, new: Receipt) -> bool:
 
 async def main(page: ft.Page) -> None:
     android = page.platform == ft.PagePlatform.ANDROID
-    page.title = "Warren Receipts"
+    page.title = "Warren"
     page.padding = 16
 
     output_dir = OUTPUT_DIR
@@ -147,6 +232,8 @@ async def main(page: ft.Page) -> None:
             BASE_API_KEY = ""
         default_key = os.environ.get("GEMINI_API_KEY", "").strip() or BASE_API_KEY
 
+    statements_dir = output_dir.with_name("statements") if android else output_dir / "statements"
+    chats_dir = output_dir.with_name("chats") if android else output_dir / "chats"
     storage = fss.SecureStorage()
     status = ft.Text()
     try:
@@ -193,7 +280,10 @@ async def main(page: ft.Page) -> None:
         if page.views[1:] != views:
             page.views[1:] = views
 
-        for control in (gallery_button, camera_button, key_button, receipts_button):
+        for control in (
+            menu_button, gallery_button, camera_button, key_button, receipts_button,
+            statement_button, statements_button,
+        ):
             control.disabled = busy or camera is not None
         for control in (
             capture_button, cancel_camera_button, camera_back_button, send_button,
@@ -375,6 +465,61 @@ async def main(page: ft.Page) -> None:
             busy = False
             refresh()
 
+    async def upload_statement(event) -> None:
+        nonlocal busy
+        if busy or camera is not None:
+            return
+        api_key = personal_key or default_key
+        if not api_key:
+            status.value = "Save your Gemini API key in Profile to import a bank statement."
+            refresh()
+            return
+
+        busy = True
+        status.value = ""
+        result.visible = False
+        refresh()
+        try:
+            files = await ft.FilePicker().pick_files(
+                allow_multiple=False,
+                file_type=ft.FilePickerFileType.CUSTOM,
+                allowed_extensions=["pdf"],
+                with_data=True,
+            )
+            if not files:
+                return
+            file = files[0]
+            parsed = await asyncio.to_thread(parse_statement_pdf, file.bytes or b"")
+            if not await confirm_statement_send(page, is_sample=parsed.is_sample):
+                return
+            status.value = "Structuring bank statement…"
+            refresh()
+            statement = await asyncio.to_thread(extract_statement, parsed, file.name, api_key=api_key)
+            await asyncio.to_thread(save_statement, statement, output_dir=statements_dir)
+            status.value = "Sample bank statement saved." if statement.is_sample else "Bank statement saved."
+        except Exception as exc:
+            status.value = f"Bank statement import failed. {exc}".replace(api_key, "[redacted]")
+        finally:
+            busy = False
+            refresh()
+
+    async def open_saved_statements(event) -> None:
+        nonlocal busy
+        if busy or camera is not None:
+            return
+        busy = True
+        refresh()
+        try:
+            statements = await asyncio.to_thread(
+                lambda: list(iter_saved_statements(output_dir=statements_dir))
+            )
+            page.show_dialog(saved_statements_dialog(page, statements))
+        except OSError:
+            status.value = "Could not read the saved bank statements."
+        finally:
+            busy = False
+            refresh()
+
     async def edit_key(event) -> None:
         key_field = ft.TextField(label="Gemini API key", password=True)
         message = ft.Text("Personal key saved." if personal_key else "")
@@ -418,11 +563,55 @@ async def main(page: ft.Page) -> None:
             actions=[delete_key_button, save_key_button],
         ))
 
-    key_button = ft.TextButton("API key", on_click=edit_key)
-    page.appbar = ft.AppBar(title=ft.Text("Warren Receipts"), actions=[key_button])
+    async def open_menu(event) -> None:
+        if not busy:
+            await page.show_drawer()
+
+    async def select_section(event) -> None:
+        section = event.control.selected_index
+        await page.close_drawer()
+        if section == 0:
+            appbar_title.value = "Profile"
+            section_content.content = profile_section
+            root.content = document_view
+        elif section == 1:
+            appbar_title.value = "Import"
+            section_content.content = import_section
+            root.content = document_view
+        elif section == 2:
+            appbar_title.value = "Warren Chat"
+            root.content = chat_view
+        status.value = ""
+        result.visible = False
+        refresh()
+
+    key_button = ft.OutlinedButton("Gemini API key", on_click=edit_key)
+    menu_button = ft.IconButton(ft.Icons.MENU, tooltip="Menu", on_click=open_menu)
+    appbar_title = ft.Text("Import")
+    page.appbar = ft.AppBar(title=appbar_title, leading=menu_button)
+    page.drawer = ft.NavigationDrawer(
+        selected_index=1,
+        controls=[
+            ft.NavigationDrawerDestination(icon=ft.Icons.PERSON_OUTLINE, label="Profile"),
+            ft.NavigationDrawerDestination(icon=ft.Icons.UPLOAD_FILE, label="Import"),
+            ft.NavigationDrawerDestination(icon=ft.Icons.CHAT_BUBBLE_OUTLINE, label="Warren Chat"),
+        ],
+        on_change=select_section,
+    )
     camera_button = ft.FilledButton("Take photo", on_click=open_camera, visible=android)
-    gallery_button = ft.OutlinedButton("Choose image", on_click=choose_photo)
+    gallery_button = ft.OutlinedButton("Upload receipt", on_click=choose_photo)
     receipts_button = ft.TextButton("Saved receipts", on_click=open_saved_receipts)
+    statement_button = ft.OutlinedButton("Upload bank statement (PDF)", on_click=upload_statement)
+    statements_button = ft.TextButton("Saved bank statements", on_click=open_saved_statements)
+    profile_section = ft.Column([key_button], tight=True)
+    import_section = ft.Column([
+        ft.Text("Receipts", weight=ft.FontWeight.BOLD),
+        ft.Row([camera_button, gallery_button, receipts_button], wrap=True),
+        ft.Divider(),
+        ft.Text("Bank statements", weight=ft.FontWeight.BOLD),
+        ft.Row([statement_button, statements_button], wrap=True),
+    ], tight=True)
+    section_content = ft.Container(content=import_section)
     capture_button = ft.FilledButton("Capture", on_click=capture_photo, expand=2, height=48)
     cancel_camera_button = ft.OutlinedButton("Cancel", on_click=close_camera, expand=1, height=48)
     camera_back_button = ft.IconButton(ft.Icons.ARROW_BACK, tooltip="Back", on_click=close_camera)
@@ -461,13 +650,10 @@ async def main(page: ft.Page) -> None:
         )],
     )
     page.on_view_pop = view_pop
-    page.add(ft.SafeArea(
-        expand=True,
-        content=ft.Column([
-            ft.Row([camera_button, gallery_button, receipts_button], wrap=True),
-            status, result,
-        ], scroll=ft.ScrollMode.AUTO, expand=True),
-    ))
+    document_view = ft.Column([section_content, status, result], scroll=ft.ScrollMode.AUTO, expand=True)
+    chat_view = create_chat_view(page, ChatStore(chats_dir / "history.sqlite3"), lambda: personal_key or default_key)
+    root = ft.SafeArea(expand=True, content=document_view)
+    page.add(root)
 
 
 if __name__ == "__main__":

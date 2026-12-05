@@ -22,6 +22,7 @@ from datetime import date as Date
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import TypeVar
 from unicodedata import normalize
 from uuid import uuid4
 
@@ -109,7 +110,11 @@ class Receipt(BaseModel):
     currency: str | None
 
 
-class ReceiptExtractionError(RuntimeError):
+class GeminiExtractionError(RuntimeError):
+    """Gemini did not produce usable structured data."""
+
+
+class ReceiptExtractionError(GeminiExtractionError):
     """Gemini did not produce a usable receipt."""
 
 
@@ -144,21 +149,35 @@ def latest_image() -> Path:
     return photo
 
 
-def parse_receipt(response: types.GenerateContentResponse) -> Receipt:
+StructuredData = TypeVar("StructuredData", bound=BaseModel)
+
+
+def parse_structured_response(
+    response: types.GenerateContentResponse, schema: type[StructuredData], document: str
+) -> StructuredData:
     if response.candidates and response.candidates[0].finish_reason in (
         types.FinishReason.CONTINUATION,
         types.FinishReason.MAX_TOKENS,
     ):
-        raise ReceiptExtractionError("Gemini returned an incomplete receipt")
+        raise GeminiExtractionError(f"Gemini returned an incomplete {document}")
 
     response_text = response.text
     if not response_text:
-        raise ReceiptExtractionError("Gemini returned no receipt data")
+        raise GeminiExtractionError(f"Gemini returned no {document} data")
 
     try:
-        return Receipt.model_validate_json(response_text)
+        return schema.model_validate_json(response_text)
     except ValidationError:
-        raise ReceiptExtractionError("Gemini returned JSON that did not match the receipt schema") from None
+        raise GeminiExtractionError(
+            f"Gemini returned JSON that did not match the {document} schema"
+        ) from None
+
+
+def parse_receipt(response: types.GenerateContentResponse) -> Receipt:
+    try:
+        return parse_structured_response(response, Receipt, "receipt")
+    except GeminiExtractionError as exc:
+        raise ReceiptExtractionError(str(exc)) from exc
 
 
 def read_receipt(
@@ -189,11 +208,29 @@ def read_receipt_image(
     if not api_key:
         raise ValueError("Set GEMINI_API_KEY to your Google AI Studio API key.")
 
-    models = (model,) if model is not None else tuple(FREE_TIER_MODELS)
     image = types.Part.from_bytes(data=image_data, mime_type=mime_type)
+    try:
+        return extract_with_gemini(
+            [PROMPT, image], Receipt, document="receipt", api_key=api_key,
+            model=model, source_name=image_name,
+        )
+    except GeminiExtractionError as exc:
+        raise ReceiptExtractionError(str(exc)) from exc
+
+
+def extract_with_gemini(
+    contents: list[str | types.Part],
+    schema: type[StructuredData],
+    *,
+    document: str,
+    api_key: str,
+    model: str | None = None,
+    source_name: str | None = None,
+) -> StructuredData:
+    models = (model,) if model is not None else tuple(FREE_TIER_MODELS)
     config = types.GenerateContentConfig(
         response_mime_type="application/json",
-        response_json_schema=Receipt.model_json_schema(),
+        response_json_schema=schema.model_json_schema(),
         automatic_continuation=False,
     )
     # The script switches models itself, with one request per model.
@@ -203,27 +240,27 @@ def read_receipt_image(
     )
     with genai.Client(api_key=api_key, vertexai=False, http_options=http_options) as client:
         for attempt, model_name in enumerate(models, start=1):
-            print(f"Trying {model_name} for {image_name}.", file=sys.stderr)
+            print(f"Trying {model_name} for {source_name or document}.", file=sys.stderr)
             try:
                 response = client.models.generate_content(
                     model=model_name,
-                    contents=[PROMPT, image],
+                    contents=contents,
                     config=config,
                 )
-                return parse_receipt(response)
+                return parse_structured_response(response, schema, document)
             except errors.APIError as exc:
                 # A missing model, timeout, rate limit or server error can
                 # allow another model to succeed.
                 if exc.code not in {404, 408, 429} and not 500 <= exc.code < 600:
                     raise
                 failure = f"Gemini API returned HTTP {exc.code}"
-            except (ReceiptExtractionError, *REQUEST_ERRORS) as exc:
+            except (GeminiExtractionError, *REQUEST_ERRORS) as exc:
                 failure = str(exc)
             except ValidationError:
                 failure = "Gemini returned an unreadable API response"
 
             if attempt == len(models):
-                raise ReceiptExtractionError(
+                raise GeminiExtractionError(
                     f"All selected Gemini models failed ({attempt}). "
                     f"{model_name} failed with {failure}."
                 )
@@ -234,7 +271,7 @@ def read_receipt_image(
             )
             time.sleep(RETRY_DELAY_SECONDS)
 
-    raise ReceiptExtractionError("No compatible Gemini models are configured.")
+    raise GeminiExtractionError("No compatible Gemini models are configured.")
 
 
 def write_text_atomically(path: Path, text: str) -> None:

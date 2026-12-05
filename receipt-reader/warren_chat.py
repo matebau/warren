@@ -1,0 +1,243 @@
+"""Gemini chat and local conversation history."""
+
+import sqlite3
+import time
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from google import genai
+from google.genai import errors, types
+
+from read_receipt import REQUEST_ERRORS, REQUEST_TIMEOUT_MS
+
+
+STARTER_PROMPTS = (
+    (
+        "Find me deals",
+        "Find current deals near me for [shopping list]. Show the store, price, and offer dates.",
+    ),
+    (
+        "Find a cheaper alternative",
+        "Find a cheaper alternative near me to [product]. Compare equivalent sizes or unit prices.",
+    ),
+    (
+        "Find free food",
+        "Find public events near me this weekend that explicitly offer free food. "
+        "Check whether entry is free and show the date, venue, and any registration requirements.",
+    ),
+)
+CHAT_MODEL = "gemini-3.5-flash-lite"
+SEARCH_HISTORY_SECONDS = 730 * 24 * 60 * 60
+
+
+@dataclass(frozen=True)
+class ChatMessage:
+    id: int
+    role: str
+    text: str
+    grounded: bool = False
+
+
+@dataclass(frozen=True)
+class Link:
+    title: str
+    url: str
+
+
+@dataclass(frozen=True)
+class ChatReply:
+    text: str
+    sources: tuple[Link, ...] = ()
+    suggestions: tuple[Link, ...] = ()
+
+
+class ChatError(RuntimeError):
+    """A chat request could not produce a usable answer."""
+
+
+def chat_title(prompt: str) -> str:
+    title = " ".join(prompt.split())
+    return title if len(title) <= 64 else title[:61] + "…"
+
+
+class ChatStore:
+    def __init__(self, path: Path):
+        self.path = path
+
+    @contextmanager
+    def _database(self) -> Iterator[sqlite3.Connection]:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("PRAGMA foreign_keys = ON")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS chats (
+                    id INTEGER PRIMARY KEY,
+                    title TEXT NOT NULL
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS messages (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    chat_id INTEGER NOT NULL REFERENCES chats(id),
+                    role TEXT NOT NULL CHECK (role IN ('user', 'model')),
+                    text TEXT NOT NULL,
+                    grounded INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL
+                )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS messages_by_chat ON messages(chat_id, id)")
+            # Search-grounded text is retained for viewing chat history only.
+            db.execute(
+                "DELETE FROM messages WHERE grounded = 1 AND created_at <= ?",
+                (int(time.time()) - SEARCH_HISTORY_SECONDS,),
+            )
+            yield db
+
+    def list_chats(self) -> list[tuple[int, str]]:
+        with self._database() as db:
+            return db.execute("""
+                SELECT chats.id, chats.title FROM chats
+                JOIN messages ON messages.chat_id = chats.id
+                GROUP BY chats.id ORDER BY max(messages.id) DESC
+            """).fetchall()
+
+    def messages(self, chat_id: int) -> list[ChatMessage]:
+        with self._database() as db:
+            rows = db.execute(
+                "SELECT id, role, text, grounded FROM messages WHERE chat_id = ? ORDER BY id",
+                (chat_id,),
+            ).fetchall()
+        return [ChatMessage(mid, role, text, bool(grounded)) for mid, role, text, grounded in rows]
+
+    def save_turn(
+        self, chat_id: int | None, prompt: str, reply: ChatReply
+    ) -> tuple[int, ChatMessage, ChatMessage]:
+        created_at = int(time.time())
+        grounded = bool(reply.sources)
+        with self._database() as db:
+            if chat_id is None:
+                chat_id = db.execute("INSERT INTO chats(title) VALUES (?)", (chat_title(prompt),)).lastrowid
+            insert = "INSERT INTO messages(chat_id, role, text, grounded, created_at) VALUES (?, ?, ?, ?, ?)"
+            user_id = db.execute(insert, (chat_id, "user", prompt, False, created_at)).lastrowid
+            reply_id = db.execute(insert, (chat_id, "model", reply.text, grounded, created_at)).lastrowid
+        return chat_id, ChatMessage(user_id, "user", prompt), ChatMessage(reply_id, "model", reply.text, grounded)
+
+
+def _web_url(url: str) -> bool:
+    try:
+        parsed = urlsplit(url)
+        return parsed.scheme in {"http", "https"} and bool(parsed.hostname) and parsed.username is None
+    except ValueError:
+        return False
+
+
+class _SearchSuggestions(HTMLParser):
+    """Extract the linked Google search suggestions supplied with an answer."""
+
+    def __init__(self):
+        super().__init__()
+        self.links: list[Link] = []
+        self.url = ""
+        self.label: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.url = dict(attrs).get("href") or ""
+            self.label.clear()
+
+    def handle_data(self, data):
+        if self.url:
+            self.label.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.url:
+            label = "".join(self.label).strip()
+            if label and _web_url(self.url):
+                self.links.append(Link(label, self.url))
+            self.url = ""
+
+
+def _read_reply(response: types.GenerateContentResponse, *, search: bool) -> ChatReply:
+    text = (response.text or "").strip()
+    if not text:
+        raise ChatError("Gemini returned an empty reply.")
+    if not search:
+        return ChatReply(text)
+
+    metadata = response.candidates[0].grounding_metadata if response.candidates else None
+    sources: dict[str, Link] = {}
+    chunks = metadata.grounding_chunks if metadata else None
+    for chunk in chunks or []:
+        if chunk.web and chunk.web.uri and _web_url(chunk.web.uri):
+            sources.setdefault(chunk.web.uri, Link(chunk.web.title or chunk.web.uri, chunk.web.uri))
+    if not sources:
+        raise ChatError("Gemini returned no web sources. Try adding a city, store, or product to your search.")
+
+    suggestions = _SearchSuggestions()
+    if metadata.search_entry_point and metadata.search_entry_point.rendered_content:
+        suggestions.feed(metadata.search_entry_point.rendered_content)
+        suggestions.close()
+    return ChatReply(text, tuple(sources.values()), tuple(suggestions.links[:5]))
+
+
+def ask_gemini(
+    prompt: str,
+    history: list[ChatMessage],
+    *,
+    api_key: str,
+    search: bool,
+    location: str | None,
+) -> ChatReply:
+    instruction = (
+        "You are Warren's shopping and local events assistant. Reply concisely in the user's language. "
+        "Use web sources for claims about current prices, offers, or events. "
+        "If you cannot verify a claim, say so. For comparisons use like-for-like units and include currency. "
+        "For free food, require the event listing to mention it explicitly and flag any conditions. "
+        f"Today's date on the user's device is {datetime.now().astimezone().date().isoformat()}."
+    )
+    if location:
+        instruction += f" The user supplied this location for the search: {location}."
+    if not search:
+        instruction += " Web search is off. For time-sensitive questions, explain that current listings require search."
+
+    contents: list[types.Content] = []
+    turns = [(message.role, message.text) for message in history[-24:] if not message.grounded]
+    turns.append(("user", prompt))
+    for role, text in turns:
+        part = types.Part.from_text(text=text)
+        if contents and contents[-1].role == role:
+            contents[-1].parts.append(part)
+        else:
+            contents.append(types.Content(role=role, parts=[part]))
+
+    config = types.GenerateContentConfig(
+        system_instruction=instruction,
+        tools=[types.Tool(google_search=types.GoogleSearch())] if search else None,
+        automatic_continuation=False,
+    )
+    http_options = types.HttpOptions(
+        timeout=REQUEST_TIMEOUT_MS, retry_options=types.HttpRetryOptions(attempts=1),
+    )
+    try:
+        with genai.Client(api_key=api_key, vertexai=False, http_options=http_options) as client:
+            response = client.models.generate_content(model=CHAT_MODEL, contents=contents, config=config)
+    except errors.APIError as exc:
+        if exc.code in (401, 403):
+            message = "Gemini denied access. Check your API key and project settings in Profile."
+        elif search and exc.code == 429:
+            message = "Web search quota is unavailable. Check your Gemini project's billing and quota."
+        elif exc.code == 429:
+            message = "Gemini's quota was reached. Try again later."
+        elif exc.code >= 500 or exc.code == 408:
+            message = "Gemini is temporarily unavailable. Try again shortly."
+        else:
+            message = f"Gemini could not complete the request (HTTP {exc.code})."
+        raise ChatError(message) from exc
+    except REQUEST_ERRORS as exc:
+        raise ChatError("Could not reach Gemini. Check your connection and try again.") from exc
+    return _read_reply(response, search=search)
