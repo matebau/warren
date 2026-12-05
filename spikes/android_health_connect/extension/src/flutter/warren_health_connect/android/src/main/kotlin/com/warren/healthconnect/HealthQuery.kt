@@ -1,6 +1,7 @@
 package com.warren.healthconnect
 
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
@@ -16,6 +17,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 import kotlin.reflect.KClass
 
@@ -53,11 +55,11 @@ internal enum class HealthSource(val key: String, packageName: String) {
 }
 
 internal class HealthWindow(
-    args: Map<*, *>, val zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone),
+    args: Map<*, *>, val zone: ZoneId = ZoneId.systemDefault(), val today: LocalDate = LocalDate.now(zone),
 ) {
     private val defaultWindow = !args.containsKey("start_date") && !args.containsKey("end_date")
-    val start: LocalDate = if (defaultWindow) today.minusDays(7) else parseDate(args["start_date"])
-    val end: LocalDate = if (defaultWindow) today else parseDate(args["end_date"])
+    val start: LocalDate = if (defaultWindow) today.minusDays(7) else parseHealthDate(args["start_date"])
+    val end: LocalDate = if (defaultWindow) today else parseHealthDate(args["end_date"])
     private val length = ChronoUnit.DAYS.between(start, end)
 
     init {
@@ -67,11 +69,11 @@ internal class HealthWindow(
     val days: List<LocalDate> = (0 until length).map(start::plusDays)
 
     fun midnight(day: LocalDate): Instant = day.atStartOfDay(zone).toInstant()
+}
 
-    private fun parseDate(value: Any?): LocalDate {
-        require(value is String && value.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")))
-        return LocalDate.parse(value)
-    }
+internal fun parseHealthDate(value: Any?): LocalDate {
+    require(value is String && value.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")))
+    return LocalDate.parse(value)
 }
 
 internal fun conservativeBasicStart(now: Instant, zone: ZoneId): LocalDate = maxOf(
@@ -86,6 +88,68 @@ private data class SessionValue(
         "start" to start.toString(), "end" to end.toString(),
         "duration_seconds" to Duration.between(start, end).seconds,
         "source" to source, "exercise_type" to exerciseType,
+    )
+}
+
+private val maxSleepSpan = Duration.ofDays(7)
+
+internal suspend fun readSleepSessions(
+    client: HealthConnectClient, window: HealthWindow, source: HealthSource, authorizedStart: LocalDate?,
+    clock: () -> ZonedDateTime = ZonedDateTime::now,
+): Map<String, Any> {
+    fun status(value: String) = mapOf("schema_version" to 1, "status" to value)
+    fun inWindow(now: ZonedDateTime) = now.zone == window.zone && now.toLocalDate() == window.today
+
+    val now = clock()
+    if (!inWindow(now)) return status("error")
+    val granted = client.permissionController.getGrantedPermissions()
+    val sleep = HealthMetric.SLEEP.permission
+    if (sleep !in granted) return status("denied")
+    val history = HISTORY_PERMISSION in granted
+    if (authorizedStart == null && !history) {
+        return status(
+            if (client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY) ==
+                HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) "denied" else "unsupported"
+        )
+    }
+
+    val asOf = now.toInstant()
+    val requestedStart = window.midnight(window.start).minus(maxSleepSpan)
+    val queryStart = if (authorizedStart == null) requestedStart else maxOf(
+        requestedStart,
+        window.midnight(maxOf(authorizedStart, conservativeBasicStart(asOf, window.zone))),
+    )
+    val queryEnd = window.midnight(window.end)
+    val coveredFrom = window.days.firstOrNull { !window.midnight(it).minus(maxSleepSpan).isBefore(queryStart) }
+        ?: window.end
+    val sessions = if (coveredFrom == window.end) emptyList() else try {
+        val coveredStart = window.midnight(coveredFrom)
+        readSessionPages(
+            client, SleepSessionRecord::class, TimeRangeFilter.between(queryStart, queryEnd), source.origins,
+        ) { record ->
+            val start = record.startTime
+            val end = record.endTime
+            check(record.metadata.id.isNotBlank() && end > start && end <= asOf && Duration.between(start, end) <= maxSleepSpan)
+            if (start >= queryStart && start < queryEnd && end >= coveredStart) {
+                SessionValue(start, end, record.metadata.dataOrigin.packageName, null)
+            } else {
+                null
+            }
+        }
+    } catch (_: SecurityException) {
+        return status("denied")
+    }
+    val current = client.permissionController.getGrantedPermissions()
+    if (sleep !in current) return status("denied")
+    if ((HISTORY_PERMISSION in current) != history || !inWindow(clock())) return status("error")
+    val result = when {
+        coveredFrom == window.end -> "limited"
+        sessions.isEmpty() -> "empty"
+        else -> "ok"
+    }
+    return status(result) + mapOf(
+        "timezone" to window.zone.id, "start_date" to window.start.toString(), "end_date" to window.end.toString(),
+        "covered_from" to coveredFrom.toString(), "as_of" to asOf.toString(), "sessions" to sessions.map { it.toWire() },
     )
 }
 
@@ -165,6 +229,15 @@ private suspend fun <T : Record> readSessions(
     val end = window.midnight(window.end)
     // Raw reads select by record start on Android 15. Include nearby preceding starts.
     val range = TimeRangeFilter.between(window.midnight(window.start.minusDays(7)), end)
+    return readSessionPages(client, type, range, origins) { record ->
+        toSession(record).takeIf { it.start < end && it.end > start }
+    }
+}
+
+private suspend fun <T : Record> readSessionPages(
+    client: HealthConnectClient, type: KClass<T>, range: TimeRangeFilter, origins: Set<DataOrigin>,
+    toSession: (T) -> SessionValue?,
+): List<SessionValue> {
     val sessions = collectPageItems(
         load = { token ->
             val page = client.readRecords(ReadRecordsRequest(type, range, dataOriginFilter = origins, pageSize = 100, pageToken = token))
@@ -174,7 +247,7 @@ private suspend fun <T : Record> readSessions(
             page.records to page.pageToken
         },
         id = { record -> record.metadata.id },
-        transform = { record -> toSession(record).takeIf { it.start < end && it.end > start } },
+        transform = toSession,
     )
     return sessions.sortedWith(compareBy(SessionValue::start, SessionValue::end, SessionValue::source, SessionValue::exerciseType))
 }

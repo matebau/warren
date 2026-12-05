@@ -70,6 +70,8 @@ At `main` commit [`d4e3679`](https://github.com/matebau/warren/commit/d4e3679a87
 
 ## Sleep and analytics
 
+For elapsed Sleep features, use `HistoryView.sleep_features`. The primary date attribution is the session's local end date, including naps. Elapsed calendar overlap is a separate field. Both come from the same authorized source-scoped records and can include time awake. A downstream consumer should use an authorized fresh view and invalidate stored inferences after revocation, source changes or disconnect. [Feature API and coverage](SLEEP-FEATURES.md)
+
 Use native daily Sleep duration as the daily total. It splits eligible sleep at local midnight and may exclude recorded awake stages. Raw elapsed time covers the session's full start-to-end interval. Sessions can overlap across providers, so summing their elapsed times can double count sleep. A previous night can span two dates. A future wake-day feature needs an explicit rule for attributing eligible sleep across midnight and should have its own label. For pre-purchase prediction, use only complete prior local days and data available at the time of the purchase. Retrospective backfills do not establish what was known then. The raw-session scan looks back seven additional days for overlapping starts. The provider's default history grant can restrict older data. [Measurement semantics and limits](CONNECTOR.md#measurement-semantics)
 
 ## Demo seeder source

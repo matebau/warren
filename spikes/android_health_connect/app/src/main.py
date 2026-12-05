@@ -45,6 +45,12 @@ DEMO_SESSIONS = (
     ("Stretching", Metric.EXERCISE, "2026-11-20T16:35+01:00", "2026-11-20T17:30+01:00", 71),
     ("Running", Metric.EXERCISE, "2026-11-28T10:06+01:00", "2026-11-28T10:37+01:00", 56),
 )
+DEMO_SLEEP_FEATURES = {
+    date(2026, 10, 19): (24360, 26520),
+    date(2026, 10, 25): (32400, 27240),
+    date(2026, 11, 16): (27660, 28680),
+    date(2026, 11, 20): (27000, 27540),
+}
 
 
 def format_demo_history(view: HistoryView) -> list[str]:
@@ -84,6 +90,14 @@ def format_demo_history(view: HistoryView) -> list[str]:
         facts = sorted((row.date, row.metric, row.status, row.value, row.sources) for row in view.days)
         digest = sha256(repr(facts).encode()).hexdigest()[:16]
         lines.append(f"Populated {counts}. Daily result fingerprint {digest}.")
+    sleep_days = {row.date: row for row in view.sleep_features}
+    for day, expected in DEMO_SLEEP_FEATURES.items():
+        row = sleep_days.get(day)
+        if row is not None:
+            values = (row.calendar_overlap_seconds, row.wake_duration_seconds)
+            match = "matched" if values == expected and row.sources == (package,) else "different"
+            summary = f"overlap {values[0]}s, wake-date {values[1]}s, {match}" if row.status == "ok" else row.status
+            lines.append(f"{day} derived Sleep {summary}.")
     return lines
 
 

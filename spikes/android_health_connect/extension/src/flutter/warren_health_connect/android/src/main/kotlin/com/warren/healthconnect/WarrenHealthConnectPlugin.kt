@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import java.time.DateTimeException
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 internal const val HISTORY_PERMISSION = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
@@ -66,7 +67,8 @@ class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
     private fun handle(method: String, arguments: Any?, result: MethodChannel.Result) {
         val historyCall = method in setOf("accessSnapshot", "requestHistoryPermission")
         val aggregatesOnly = method == "readAggregates"
-        val read = method == "read" || aggregatesOnly
+        val rawSleep = method == "readSleepSessions"
+        val read = method == "read" || aggregatesOnly || rawSleep
         if (!historyCall && !read && method !in setOf("metricStatus", "requestPermissions")) {
             result.notImplemented()
             return
@@ -74,16 +76,20 @@ class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
         var metrics = HealthMetric.entries.toList()
         var window: HealthWindow? = null
         var source: HealthSource? = null
+        var authorizedStart: LocalDate? = null
         try {
             if (historyCall) {
                 require(arguments == null)
             } else {
                 val args = requireNotNull(arguments as? Map<*, *>)
-                val names = requireNotNull(args["metrics"] as? List<*>)
-                require(names.isNotEmpty() && names.size <= HealthMetric.entries.size)
-                metrics = names.map { name -> requireNotNull(HealthMetric.entries.find { it.key == name }) }
-                require(metrics.distinct().size == metrics.size)
+                if (!rawSleep) {
+                    val names = requireNotNull(args["metrics"] as? List<*>)
+                    require(names.isNotEmpty() && names.size <= HealthMetric.entries.size)
+                    metrics = names.map { name -> requireNotNull(HealthMetric.entries.find { it.key == name }) }
+                    require(metrics.distinct().size == metrics.size)
+                }
                 val keys = when {
+                    rawSleep -> setOf("start_date", "end_date", "source_mode", "authorized_start")
                     aggregatesOnly -> setOf("metrics", "start_date", "end_date", "toolbox_only", "source_mode")
                     read -> setOf("metrics", "start_date", "end_date", "source_mode")
                     else -> setOf("metrics")
@@ -94,6 +100,11 @@ class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
                     val today = Instant.now().atZone(zone).toLocalDate()
                     window = HealthWindow(args, zone, today)
                     source = HealthSource.scope(args, aggregatesOnly)
+                    if (rawSleep) {
+                        require(args.keys == keys && source != null)
+                        authorizedStart = args["authorized_start"]?.let(::parseHealthDate)
+                        require(authorizedStart == null || authorizedStart <= today)
+                    }
                     if (aggregatesOnly) {
                         require(args.containsKey("start_date") && args.containsKey("end_date"))
                     }
@@ -125,7 +136,10 @@ class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
                 val client = HealthConnectClient.getOrCreate(context)
                 val query = window
                 if (query != null) {
-                    result.success(withTimeout(80_000) { readHealth(client, metrics, query, aggregatesOnly, source) })
+                    result.success(withTimeout(80_000) {
+                        if (rawSleep) readSleepSessions(client, query, checkNotNull(source), authorizedStart)
+                        else readHealth(client, metrics, query, aggregatesOnly, source)
+                    })
                     return@launch
                 }
                 val granted = client.permissionController.getGrantedPermissions()

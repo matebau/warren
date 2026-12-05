@@ -1,4 +1,4 @@
-"""Private SQLite storage for completed native daily aggregates."""
+"""Private SQLite storage for native daily aggregates and derived Sleep features."""
 
 import json
 import sqlite3
@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .contract import AccessSnapshot, Metric, MetricResult, SourceMode
+from .sleep_features import SleepFeatureDay
 
 
 RETENTION_DAYS = 90
@@ -25,6 +26,15 @@ class StoredDay:
     sources: tuple[str, ...]
     observed_at: datetime
     stale: bool
+
+
+@dataclass(frozen=True, slots=True)
+class StoredSleepDay:
+    calendar_overlap_seconds: int | None
+    wake_duration_seconds: int | None
+    sources: tuple[str, ...]
+    observed_at: datetime
+    status: str
 
 
 class HistoryRepository:
@@ -47,8 +57,13 @@ class HistoryRepository:
                     sources TEXT NOT NULL, observed_at TEXT NOT NULL, stale INTEGER NOT NULL,
                     PRIMARY KEY (metric, day)
                 )""")
-                db.execute("PRAGMA user_version = 1")
-            elif version != 1:
+            if version in (0, 1):
+                db.execute("""CREATE TABLE derived_sleep (
+                    day TEXT PRIMARY KEY, calendar_overlap_seconds INTEGER, wake_duration_seconds INTEGER,
+                    sources TEXT NOT NULL, observed_at TEXT NOT NULL, status TEXT NOT NULL
+                )""")
+                db.execute("PRAGMA user_version = 2")
+            elif version != 2:
                 raise ValueError("Unsupported local history schema")
 
     @classmethod
@@ -85,6 +100,7 @@ class HistoryRepository:
     def clear(self) -> None:
         with self._transaction() as db:
             db.execute("DELETE FROM daily")
+            db.execute("DELETE FROM derived_sleep")
             db.execute("DELETE FROM floors")
             db.execute("UPDATE settings SET enabled=0, zone=NULL, history=NULL WHERE id=1")
 
@@ -96,7 +112,10 @@ class HistoryRepository:
                 return {}
             if zone != access.timezone or (history == "ready" and access.history != "ready"):
                 db.execute("DELETE FROM daily")
+                db.execute("DELETE FROM derived_sleep")
                 db.execute("DELETE FROM floors")
+            elif history != "ready" and access.history == "ready":
+                db.execute("DELETE FROM derived_sleep WHERE status='limited'")
             db.execute("UPDATE settings SET zone=?, history=? WHERE id=1", (access.timezone, access.history))
             for metric in Metric:
                 if access.metrics[metric] == "ready":
@@ -104,8 +123,11 @@ class HistoryRepository:
                 else:
                     db.execute("DELETE FROM daily WHERE metric=?", (metric.value,))
                     db.execute("DELETE FROM floors WHERE metric=?", (metric.value,))
+            if access.metrics[Metric.SLEEP] != "ready":
+                db.execute("DELETE FROM derived_sleep")
             first = (access.today - timedelta(days=RETENTION_DAYS)).isoformat()
             db.execute("DELETE FROM daily WHERE day < ? OR day >= ?", (first, access.today.isoformat()))
+            db.execute("DELETE FROM derived_sleep WHERE day < ? OR day >= ?", (first, access.today.isoformat()))
             return {Metric(metric): date.fromisoformat(day) for metric, day in db.execute("SELECT * FROM floors")}
 
     def rows(self) -> dict[tuple[Metric, date], StoredDay]:
@@ -119,7 +141,8 @@ class HistoryRepository:
 
     def persist(
         self, start: date, end: date, series: Mapping[Metric, MetricResult],
-        failed: set[Metric], observed: datetime,
+        failed: set[Metric], observed: datetime, *,
+        sleep_days: tuple[SleepFeatureDay, ...] = (), sleep_failure: str | None = None,
     ) -> None:
         with self._transaction() as db:
             db.executemany("""INSERT INTO daily VALUES (?, ?, ?, ?, ?, ?, 0)
@@ -131,3 +154,29 @@ class HistoryRepository:
             db.executemany("UPDATE daily SET stale=1 WHERE metric=? AND day>=? AND day<?", (
                 (metric.value, start.isoformat(), end.isoformat()) for metric in failed
             ))
+            derived = [
+                (day.date.isoformat(), day.calendar_overlap_seconds, day.wake_duration_seconds,
+                 json.dumps(day.sources), observed.isoformat(), day.status)
+                for day in sleep_days
+            ]
+            if sleep_failure is not None:
+                derived = [
+                    ((start + timedelta(days=offset)).isoformat(), None, None, "[]",
+                     observed.isoformat(), sleep_failure)
+                    for offset in range((end - start).days)
+                ]
+            db.executemany("""INSERT INTO derived_sleep VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(day) DO UPDATE SET calendar_overlap_seconds=excluded.calendar_overlap_seconds,
+                wake_duration_seconds=excluded.wake_duration_seconds, sources=excluded.sources,
+                observed_at=excluded.observed_at, status=excluded.status""", derived)
+
+    def sleep_rows(self) -> dict[date, StoredSleepDay]:
+        with self._transaction() as db:
+            return {
+                date.fromisoformat(day): StoredSleepDay(calendar, wake, tuple(json.loads(sources)),
+                                                       datetime.fromisoformat(observed), status)
+                for day, calendar, wake, sources, observed, status in db.execute(
+                    "SELECT day, calendar_overlap_seconds, wake_duration_seconds, sources, observed_at, status"
+                    " FROM derived_sleep"
+                )
+            }

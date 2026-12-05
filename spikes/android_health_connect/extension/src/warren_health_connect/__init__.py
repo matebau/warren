@@ -1,5 +1,5 @@
 from collections.abc import Iterable, Mapping
-from datetime import date
+from datetime import date, datetime, timedelta
 from types import MappingProxyType
 from typing import Literal, Required, TypedDict
 
@@ -7,8 +7,9 @@ import flet as ft
 
 from .contract import (
     AccessSnapshot, HistoryStatus, Metric, PermissionStatus, QueryResult, build_read_args, decode_read_result,
-    SourceMode, normalize_metrics,
+    MAX_DAYS, SCHEMA_VERSION, SourceMode, _decode_session, normalize_metrics,
 )
+from .sleep_features import MAX_SLEEP_SPAN, RawSleepResult
 
 
 class StepDay(TypedDict):
@@ -71,6 +72,54 @@ class HealthConnect(ft.Service):
             return decode_read_result(response, selected, source_mode=mode)
         except (RuntimeError, TimeoutError, ValueError):
             return decode_read_result({"schema_version": 1, "status": "error"}, selected)
+
+    async def read_sleep_sessions(
+        self, start_date: date, end_date: date, *, source_mode: SourceMode | str, authorized_start: date | None,
+    ) -> RawSleepResult:
+        """Read source-scoped original Sleep intervals for completed dates and the required lookback."""
+        mode = SourceMode(source_mode)
+        if (type(start_date) is not date or type(end_date) is not date
+                or not 1 <= (end_date - start_date).days <= MAX_DAYS):
+            raise ValueError("Supply both bounds spanning one to 30 days")
+        if authorized_start is not None and type(authorized_start) is not date:
+            raise ValueError("Supply a basic access floor as a date or None for extended history")
+        args = {
+            "start_date": start_date.isoformat(), "end_date": end_date.isoformat(),
+            "source_mode": mode.value, "authorized_start": authorized_start.isoformat() if authorized_start else None,
+        }
+        try:
+            payload = await self._invoke_method("readSleepSessions", args, timeout=90)
+            if not isinstance(payload, dict) or type(payload["schema_version"]) is not int:
+                raise ValueError
+            if payload["schema_version"] != SCHEMA_VERSION:
+                raise ValueError
+            status = payload["status"]
+            if status in ("invalid_input", "unavailable", "update_required", "error", "denied", "unsupported"):
+                return RawSleepResult(status)
+            timezone = payload["timezone"]
+            covered_from = date.fromisoformat(payload["covered_from"])
+            as_of = datetime.fromisoformat(payload["as_of"])
+            if (
+                status not in ("ok", "empty", "limited") or not isinstance(timezone, str) or not timezone
+                or (date.fromisoformat(payload["start_date"]), date.fromisoformat(payload["end_date"]))
+                != (start_date, end_date) or not start_date <= covered_from <= end_date
+                or (status == "limited") != (covered_from == end_date)
+                or as_of.utcoffset() != timedelta()
+                or not isinstance(payload["sessions"], list)
+            ):
+                raise ValueError
+            sessions = tuple(_decode_session(record, Metric.SLEEP) for record in payload["sessions"])
+            if bool(sessions) != (status == "ok") or any(
+                session.source != mode.package_name or session.end > as_of
+                or session.end - session.start > MAX_SLEEP_SPAN for session in sessions
+            ):
+                raise ValueError
+            return RawSleepResult(
+                status, timezone=timezone, start_date=start_date, end_date=end_date, covered_from=covered_from,
+                sessions=sessions, as_of=as_of,
+            )
+        except (RuntimeError, TimeoutError, ValueError, TypeError, KeyError, OverflowError):
+            return RawSleepResult("error")
 
     async def access_snapshot(self) -> AccessSnapshot:
         return await self._access("accessSnapshot", 15)

@@ -7,6 +7,7 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.metadata.DataOrigin
+import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.response.ReadRecordsResponse
@@ -21,6 +22,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 
 class HealthQueryTest {
     @Test
@@ -98,16 +100,106 @@ class HealthQueryTest {
     }
 
     private fun fakeClient(
-        granted: Set<HealthMetric>, respond: (String, Any?) -> Any,
+        granted: Set<HealthMetric>, history: Boolean = false, respond: (String, Any?) -> Any,
     ): HealthConnectClient {
         val permissions = object : PermissionController {
-            override suspend fun getGrantedPermissions() = granted.map { it.permission }.toSet()
+            override suspend fun getGrantedPermissions() = granted.map { it.permission }.toSet() +
+                if (history) setOf(HISTORY_PERMISSION) else emptySet()
             override suspend fun revokeAllPermissions() = throw AssertionError("A read must not revoke permissions")
         }
         val type = HealthConnectClient::class.java
         return Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
             if (method.name == "getPermissionController") permissions else respond(method.name, args?.firstOrNull())
         } as HealthConnectClient
+    }
+
+    @Test
+    fun sleepReadsExactMidnightWakeAndCrossChunkSessionWithoutExportingIds() = runBlocking {
+        val source = HealthSource.DEMO_SEEDER
+        val now = ZonedDateTime.parse("2026-10-27T12:00:00+01:00[Europe/Budapest]")
+        val start = LocalDate.of(2026, 10, 25)
+        val end = start.plusDays(1)
+        val window = HealthWindow(mapOf("start_date" to start.toString(), "end_date" to end.toString()), now.zone, now.toLocalDate())
+        val firstMidnight = window.midnight(start)
+        val nextMidnight = window.midnight(end)
+        val midnightWake = providerSleep(source, "wake", firstMidnight.minusSeconds(10_800), firstMidnight)
+        val continuing = providerSleep(source, "cross", nextMidnight.minusSeconds(3600), nextMidnight.plusSeconds(3600))
+        val requests = mutableListOf<ReadRecordsRequest<*>>()
+        val client = fakeClient(setOf(HealthMetric.SLEEP), history = true) { method, request ->
+            assertEquals("readRecords", method)
+            val page = request as ReadRecordsRequest<*>
+            requests += page
+            if (page.pageToken == null) ReadRecordsResponse(listOf(midnightWake), "next")
+            else ReadRecordsResponse(listOf(midnightWake, continuing), null)
+        }
+        val result = readSleepSessions(client, window, source, authorizedStart = null) { now }
+        assertEquals("ok", result["status"])
+        assertEquals(start.toString(), result["covered_from"])
+        assertEquals(now.toInstant().toString(), result["as_of"])
+        assertEquals(listOf(null, "next"), requests.map { it.pageToken })
+        assertEquals(List(2) { source.origins }, requests.map { it.dataOriginFilter })
+        val expected = TimeRangeFilter.between(firstMidnight.minus(Duration.ofDays(7)), nextMidnight)
+        assertEquals(List(2) { expected }, requests.map { it.timeRangeFilter })
+        val sessions = (result["sessions"] as List<*>).map { it as Map<*, *> }
+        assertEquals(listOf(firstMidnight.toString(), nextMidnight.plusSeconds(3600).toString()), sessions.map { it["end"] })
+        assertEquals(setOf("start", "end", "duration_seconds", "source", "exercise_type"), sessions.first().keys)
+    }
+
+    @Test
+    fun basicSleepClampUsesActualElapsedCoverageAcrossSpringDst() = runBlocking {
+        val source = HealthSource.TOOLBOX
+        val now = ZonedDateTime.parse("2026-04-25T12:00:00+02:00[Europe/Budapest]")
+        val actualFloor = LocalDate.of(2026, 3, 27)
+        val end = LocalDate.of(2026, 4, 5)
+        val window = HealthWindow(mapOf("start_date" to actualFloor.toString(), "end_date" to end.toString()), now.zone, now.toLocalDate())
+        val requests = mutableListOf<ReadRecordsRequest<*>>()
+        val client = fakeClient(setOf(HealthMetric.SLEEP)) { method, request ->
+            assertEquals("readRecords", method)
+            requests += request as ReadRecordsRequest<*>
+            ReadRecordsResponse<SleepSessionRecord>(emptyList(), null)
+        }
+        val result = readSleepSessions(client, window, source, authorizedStart = actualFloor.minusDays(5)) { now }
+        assertEquals("empty", result["status"])
+        assertEquals("2026-04-04", result["covered_from"])
+        assertEquals(
+            TimeRangeFilter.between(window.midnight(actualFloor), window.midnight(end)), requests.single().timeRangeFilter,
+        )
+        val limited = readSleepSessions(client, window, source, authorizedStart = end) { now }
+        assertEquals("limited", limited["status"])
+        assertEquals(end.toString(), limited["covered_from"])
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun revokedSleepOrChangedDateDiscardsRawResults() = runBlocking {
+        val source = HealthSource.DEMO_SEEDER
+        val now = ZonedDateTime.parse("2026-10-27T12:00:00+01:00[Europe/Budapest]")
+        val window = HealthWindow(emptyMap<String, Any>(), now.zone, now.toLocalDate())
+        val granted = mutableSetOf(HealthMetric.SLEEP)
+        val client = fakeClient(granted, history = true) { _, _ ->
+            granted.clear()
+            ReadRecordsResponse<SleepSessionRecord>(emptyList(), null)
+        }
+        val denied = readSleepSessions(client, window, source, authorizedStart = null) { now }
+        assertEquals("denied", denied["status"])
+        assertNull(denied["sessions"])
+
+        var current = now
+        val clockShift = fakeClient(setOf(HealthMetric.SLEEP), history = true) { _, _ ->
+            current = now.plusDays(1)
+            ReadRecordsResponse<SleepSessionRecord>(emptyList(), null)
+        }
+        val invalidated = readSleepSessions(clockShift, window, source, authorizedStart = null) { current }
+        assertEquals("error", invalidated["status"])
+        assertNull(invalidated["sessions"])
+    }
+
+    private fun providerSleep(source: HealthSource, id: String, start: Instant, end: Instant): SleepSessionRecord {
+        // The SDK's app-side insert factories cannot assign the provider-owned ID and origin.
+        val metadata = Metadata::class.java.constructors.single { it.parameterCount == 7 }.newInstance(
+            Metadata.RECORDING_METHOD_MANUAL_ENTRY, id, source.origins.single(), end, null, 0L, null,
+        ) as Metadata
+        return SleepSessionRecord(start, null, end, null, metadata)
     }
 
     @Test

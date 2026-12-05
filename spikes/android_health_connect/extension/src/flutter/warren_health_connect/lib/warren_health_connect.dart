@@ -26,7 +26,7 @@ class HealthConnectService extends FletService {
   Future<dynamic> _invoke(String method, dynamic args) async {
     if (!const {
       'metricStatus', 'requestPermissions', 'read', 'accessSnapshot',
-      'requestHistoryPermission', 'readAggregates',
+      'requestHistoryPermission', 'readAggregates', 'readSleepSessions',
     }.contains(method)) {
       return {'schema_version': 1, 'status': 'invalid_input'};
     }

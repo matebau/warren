@@ -7,7 +7,8 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Literal, Protocol
 
 from .contract import AccessSnapshot, MAX_DAYS, Metric, MetricResult, QueryResult, SourceMode, matches_source
-from .history_store import RETENTION_DAYS, HistoryRepository, StoredDay
+from .history_store import RETENTION_DAYS, HistoryRepository, StoredDay, StoredSleepDay
+from .sleep_features import MAX_SLEEP_SPAN, SleepFeatureDay, derive_sleep_features
 
 
 DAY = timedelta(days=1)
@@ -37,6 +38,17 @@ class CachedDay:
 
 
 @dataclass(frozen=True, slots=True)
+class CachedSleepDay:
+    date: date
+    status: DayState
+    calendar_overlap_seconds: int | None
+    wake_duration_seconds: int | None
+    sources: tuple[str, ...]
+    observed_at: datetime | None
+    failure: Literal["denied", "unavailable", "update_required", "unsupported", "error"] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class HistoryView:
     status: ViewState
     access: AccessSnapshot | None = None
@@ -44,6 +56,7 @@ class HistoryView:
     start_date: date | None = None
     end_date: date | None = None
     days: tuple[CachedDay, ...] = field(default=(), repr=False)
+    sleep_features: tuple[CachedSleepDay, ...] = field(default=(), repr=False)
 
 
 def _dates(start: date, end: date) -> Iterator[date]:
@@ -57,23 +70,37 @@ def _expired(row: StoredDay, now: datetime) -> bool:
 
 def _windows(
     access: AccessSnapshot, floors: dict[Metric, date], rows: dict[tuple[Metric, date], StoredDay], now: datetime,
-    reconcile: bool,
-) -> Iterator[tuple[date, date, tuple[Metric, ...]]]:
+    reconcile: bool, derived_sleep: bool, sleep_rows: dict[date, StoredSleepDay],
+) -> Iterator[tuple[date, date, tuple[Metric, ...], bool]]:
     assert access.today is not None
     recent = access.today - RECONCILE
     start = access.today - RETENTION_DAYS * DAY
-    pending: tuple[Metric, ...] = ()
+    # Include the longest supported session span on the preceding side of the
+    # usual recent window. The extra local day covers a short DST day.
+    recent_sleep = recent - MAX_SLEEP_SPAN - DAY
+    assert access.basic_start is not None
+    sleep_floor = max(access.basic_start, floors.get(Metric.SLEEP, access.basic_start))
+    pending: tuple[tuple[Metric, ...], bool] = ((), False)
     first = start
     for day in _dates(start, access.today + DAY):
-        needed = tuple(
+        native = tuple(
             metric for metric, floor in floors.items()
             if day < access.today and (access.history == "ready" or day >= floor)
             and (reconcile or day >= recent or (metric, day) not in rows or _expired(rows[metric, day], now))
         )
+        stored_sleep = sleep_rows.get(day)
+        need_sleep = (
+            derived_sleep and Metric.SLEEP in floors and day < access.today
+            and (access.history == "ready" or day >= sleep_floor)
+            and (reconcile or day >= recent_sleep or stored_sleep is None
+                 or stored_sleep.status not in ("ok", "empty", "limited")
+                 or not timedelta(0) <= now - stored_sleep.observed_at < RECONCILE)
+        )
+        needed = (native, need_sleep)
         if needed == pending and (day - first).days < MAX_DAYS:
             continue
-        if pending:
-            yield first, day, pending
+        if pending != ((), False):
+            yield first, day, *pending
         first, pending = day, needed
 
 
@@ -98,6 +125,8 @@ class LongitudinalHealth:
         self._store = repository
         self._toolbox_only = toolbox_only
         self._source_mode = mode
+        self._sleep_source = mode or (SourceMode.TOOLBOX if toolbox_only else None)
+        self._read_sleep_sessions = getattr(provider, "read_sleep_sessions", None) if self._sleep_source else None
         self._clock = clock
         self._timeout = timeout
         self._throttle = timedelta(seconds=throttle)
@@ -170,6 +199,9 @@ class LongitudinalHealth:
             return None, {}
         if access.status != "ok":
             self._last_refresh = None
+            if self._last_access is not None:
+                self._generation += 1
+                self._last_access = None
             return access, {}
         key = (access.timezone, access.history, tuple(access.metrics[metric] for metric in Metric))
         if key != self._last_access:
@@ -188,33 +220,65 @@ class LongitudinalHealth:
                 and timedelta(0) <= now - last[2] < self._throttle):
             return self._view(access, floors)
 
-        windows = list(_windows(access, floors, self._store.rows(), now, reconcile))
-        for index, (start, end, metrics) in enumerate(windows):
+        windows = list(_windows(
+            access, floors, self._store.rows(), now, reconcile,
+            self._read_sleep_sessions is not None, self._store.sleep_rows(),
+        ))
+        for index, (start, end, metrics, need_sleep) in enumerate(windows):
             if self._on_progress is not None:
                 self._on_progress(index, len(windows))
             before, before_floors = await self._recheck()
             if not self._same_window(before, access, generation):
                 return self._view(before, before_floors)
-            try:
-                if self._source_mode is None:
-                    request = self._provider.read_aggregates(start, end, metrics, toolbox_only=self._toolbox_only)
-                else:
-                    request = self._provider.read_aggregates(start, end, metrics, source_mode=self._source_mode)
-                result = await asyncio.wait_for(
-                    request, self._timeout,
-                )
-            except (RuntimeError, ValueError, TimeoutError, OSError):
-                result = None
+            result = await self._read_native(start, end, metrics) if metrics else None
+            sleep_days, sleep_failure = (), None
+            if need_sleep:
+                before, before_floors = await self._recheck()
+                if not self._same_window(before, access, generation):
+                    return self._view(before, before_floors)
+                assert before is not None
+                sleep_days, sleep_failure = await self._read_derived_sleep(start, end, before, before_floors)
             after, after_floors = await self._recheck()
             if not self._same_window(after, access, generation):
                 return self._view(after, after_floors)
             accepted = self._completed(result, access, start, end, metrics, self._source_mode)
-            self._store.persist(start, end, accepted, set(metrics) - accepted.keys(), self._now())
+            self._store.persist(
+                start, end, accepted, set(metrics) - accepted.keys(), self._now(),
+                sleep_days=sleep_days, sleep_failure=sleep_failure,
+            )
         if self._on_progress is not None:
             self._on_progress(len(windows), len(windows))
         assert access.today is not None
         self._last_refresh = (generation, access.today, self._now())
         return await self.get_history()
+
+    async def _read_native(self, start: date, end: date, metrics: tuple[Metric, ...]) -> QueryResult | None:
+        try:
+            if self._source_mode is None:
+                request = self._provider.read_aggregates(start, end, metrics, toolbox_only=self._toolbox_only)
+            else:
+                request = self._provider.read_aggregates(start, end, metrics, source_mode=self._source_mode)
+            return await asyncio.wait_for(request, self._timeout)
+        except (RuntimeError, ValueError, TimeoutError, OSError):
+            return None
+
+    async def _read_derived_sleep(
+        self, start: date, end: date, access: AccessSnapshot, floors: dict[Metric, date],
+    ) -> tuple[tuple[SleepFeatureDay, ...], str | None]:
+        assert self._read_sleep_sessions is not None and self._sleep_source is not None
+        assert access.basic_start is not None
+        floor = None if access.history == "ready" else max(access.basic_start, floors[Metric.SLEEP])
+        try:
+            result = await asyncio.wait_for(self._read_sleep_sessions(
+                start, end, source_mode=self._sleep_source, authorized_start=floor,
+            ), self._timeout)
+            if result.status in ("denied", "unavailable", "update_required", "unsupported"):
+                return (), result.status
+            if result.timezone != access.timezone or (result.start_date, result.end_date) != (start, end):
+                return (), "error"
+            return derive_sleep_features(result, source=self._sleep_source.package_name), None
+        except (RuntimeError, ValueError, TimeoutError, OSError):
+            return (), "error"
 
     def _same_window(self, current: AccessSnapshot | None, original: AccessSnapshot, generation: int) -> bool:
         return (current is not None and current.status == "ok" and self._generation == generation
@@ -255,8 +319,36 @@ class LongitudinalHealth:
             for day in _dates(start, access.today) for metric, floor in floors.items()
         )
         states = {day.status for day in days}
+        sleep_features = ()
+        if self._read_sleep_sessions is not None and Metric.SLEEP in floors:
+            sleep_rows = self._store.sleep_rows()
+            assert access.basic_start is not None
+            sleep_floor = max(access.basic_start, floors[Metric.SLEEP])
+            sleep_features = tuple(
+                self._sleep_day(day, sleep_rows.get(day), access.history != "ready" and day < sleep_floor, now)
+                for day in _dates(start, access.today)
+            )
         status = "partial" if states & {"pending", "stale"} else "limited" if "limited" in states else "ok"
-        return HistoryView(status, access, access.timezone, start, access.today, days)
+        return HistoryView(status, access, access.timezone, start, access.today, days, sleep_features)
+
+    def _sleep_day(self, day: date, row: StoredSleepDay | None, limited: bool, now: datetime) -> CachedSleepDay:
+        if limited or (row is not None and row.status == "limited"):
+            return CachedSleepDay(day, "limited", None, None, (), None)
+        if row is None:
+            return CachedSleepDay(day, "pending", None, None, (), None)
+        if row.status not in ("ok", "empty"):
+            return CachedSleepDay(day, "stale", None, None, (), row.observed_at, row.status)
+        if not timedelta(0) <= now - row.observed_at < RECONCILE:
+            return CachedSleepDay(day, "stale", None, None, (), row.observed_at)
+        assert self._sleep_source is not None
+        expected = () if row.calendar_overlap_seconds is None and row.wake_duration_seconds is None else (
+            self._sleep_source.package_name,
+        )
+        if row.sources != expected:
+            return CachedSleepDay(day, "stale", None, None, (), row.observed_at, "error")
+        return CachedSleepDay(
+            day, row.status, row.calendar_overlap_seconds, row.wake_duration_seconds, row.sources, row.observed_at,
+        )
 
     @staticmethod
     def _day(metric: Metric, day: date, row: StoredDay | None, limited: bool, now: datetime) -> CachedDay:

@@ -1,5 +1,7 @@
 # Foreground longitudinal Health Connect acquisition
 
+The v2 cache adds [derived Sleep features](SLEEP-FEATURES.md) for the two fixed synthetic source modes. Existing native daily rows and consent migrate in place.
+
 Prototype for synthetic data on an Android device. The [connector guide](CONNECTOR.md) covers live readings and [host handoff](HANDOFF.md) covers Flet packaging. The isolated APK preserves the original live session and Steps regression controls.
 
 ## Explicit permissions and local consent

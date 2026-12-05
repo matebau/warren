@@ -2,7 +2,7 @@
 name = "warren-health-connect"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["flet==1.1.4"]
+dependencies = ["flet==1.1.4", "tzdata==2026.6"]
 
 [tool.setuptools.package-data]
 "flutter.warren_health_connect" = ["**/*"]
