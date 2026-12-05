@@ -50,7 +50,17 @@ Both fixtures were posted from the emitter while Warren's Flet activity was in t
 
 The user disabled only the emitter's dedicated block-test channel. The emitter reported one notify call on a disabled channel. After an explicit refresh, Warren still reported 4 accepted, 9 rejected, 1 duplicate and 1 ambiguous update. Android blocked delivery before Warren could parse it.
 
-The phone then locked before the restored channel could be confirmed. The last observed state was synthetic consent and listener access on, with the emitter's test channel off. Restoration, a delayed Home/lock run, process restart, and physical revoke/clear/regrant checks still require an unlocked phone. The Python and JVM suites covered their relevant authorization logic. DND, reboot and Android 13 were not tested.
+The user restored the dedicated channel. Fixture Books appeared as 725 USD minor units, posted at 22:51:50.231 and captured at 22:51:50.481 CET. After leaving Warren for Home and scheduling a 12-second delayed post, the Home test also left the emitter's activity in the background. Warren recovered Fixture Transit as 247,500 HUF minor units on reopening. Android posted it at 22:52:11.677 and the native service captured it at 22:52:11.936 CET.
+
+An app-scoped force-stop terminated Warren's original process. A cold launch had a different PID and still showed six accepted observations, including Fixture Transit. The Android grant was still on, and the listener reported disconnected after the restart. This is evidence of storage persistence after process death. It provides no capture guarantee during force-stop.
+
+The user revoked the Android listener grant while local consent remained on. Warren reported disconnected and withheld all observations and counters. The emitter made one enabled-channel notify call for the previously unused Fixture Lock Test during this interval. After the user restored the grant, Warren reconnected and still reported six accepted, nine rejected, and one duplicate. The missed post did not backfill.
+
+After the grant was restored, the emitter scheduled Fixture Lock Test for 12 seconds later. Android reported Dozing at 22:56:26 and 22:56:41 CET. Within that screen-off interval, Android posted the fixture at 22:56:37.093 and Warren captured it at 22:56:37.364 CET. After unlocking and refreshing, Warren showed the expected 267,500 HUF minor units and seven accepted observations, with zero drops and zero failures.
+
+With the user's approval, Warren cleared and disconnected its local synthetic cache while the Android grant stayed on. The emitter posted a normal fixture while local consent was off. Explicitly enabling local consent showed zero accepted, zero rejected, zero duplicates and no observations. A final clear and disconnect left local capture off and the Android listener grant on.
+
+DND, reboot and Android 13 were not tested.
 
 ## Real Google Wallet capture
 
