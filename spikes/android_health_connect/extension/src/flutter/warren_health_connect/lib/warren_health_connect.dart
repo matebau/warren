@@ -24,7 +24,10 @@ class HealthConnectService extends FletService {
   }
 
   Future<dynamic> _invoke(String method, dynamic args) async {
-    if (!const {'metricStatus', 'requestPermissions', 'read'}.contains(method)) {
+    if (!const {
+      'metricStatus', 'requestPermissions', 'read', 'accessSnapshot',
+      'requestHistoryPermission', 'readAggregates',
+    }.contains(method)) {
       return {'schema_version': 1, 'status': 'invalid_input'};
     }
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {

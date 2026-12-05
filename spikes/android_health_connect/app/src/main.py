@@ -1,9 +1,13 @@
+import os
+import sqlite3
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import flet as ft
 
 from warren_health_connect import HealthConnect, Metric
 from warren_health_connect.contract import MetricResult, Session
+from warren_health_connect.longitudinal import HistoryRepository, HistoryView, LongitudinalHealth
 
 
 START = date(2026, 11, 28)
@@ -15,6 +19,27 @@ EXERCISE = (None, None, None, None, None, 1800, None)
 VALUES = {Metric.STEPS: STEPS, Metric.SLEEP: SLEEP, Metric.EXERCISE: EXERCISE}
 MIDNIGHT = datetime.fromisoformat("2026-12-03T00:00+01:00")
 SECOND = timedelta(seconds=1)
+HISTORY_FIXTURES = {10: 310, 45: 345, 80: 380}
+
+
+def format_history(view: HistoryView) -> str:
+    lines = [f"Local history {view.status}."]
+    if view.access is not None:
+        lines.append(f"History permission {view.access.history}.")
+        lines.extend(f"{metric.value.capitalize()} {status}." for metric, status in view.access.metrics.items())
+    if view.end_date is not None:
+        for offset, expected in HISTORY_FIXTURES.items():
+            day = view.end_date - timedelta(days=offset)
+            row = next((entry for entry in view.days if entry.metric == Metric.STEPS and entry.date == day), None)
+            if row is not None:
+                status = row.status
+                if status == "ok":
+                    # The native demo query is source-filtered; some providers omit provenance.
+                    status = "matched" if row.value == expected and row.sources in ((), (TOOLBOX,)) else "different"
+                lines.append(f"{offset}-day Steps fixture {status}.")
+        confirmed = sum(row.status in ("ok", "empty") for row in view.days)
+        lines.append(f"{confirmed} complete metric-days confirmed.")
+    return "\n".join(lines)
 
 
 def same_minute(actual: datetime, expected: datetime) -> bool:
@@ -66,17 +91,38 @@ def main(page: ft.Page) -> None:
     page.scroll = ft.ScrollMode.AUTO
     connector = HealthConnect()
     output = ft.Text("Choose a permission or run the synthetic fixture check.", selectable=True)
+    last_windows = None
+    busy = False
+    history = None
+
+    def progress(done: int, total: int) -> None:
+        nonlocal last_windows
+        last_windows = total
+        output.value = f"Refreshing local history · {done} of {total} windows"
+        page.update()
+
+    storage = os.getenv("FLET_APP_STORAGE_DATA")
+    if storage and page.platform == ft.PagePlatform.ANDROID and not page.web:
+        history = LongitudinalHealth(
+            connector, HistoryRepository(Path(storage) / "toolbox-history-v1.sqlite3"),
+            toolbox_only=True, on_progress=progress,
+        )
 
     async def run(action):
+        nonlocal busy
+        if busy:
+            return
+        busy = True
         for button in buttons:
             button.disabled = True
         output.value = "Checking Health Connect…"
         page.update()
         try:
             output.value = await action()
-        except (RuntimeError, ValueError, TimeoutError):
+        except (RuntimeError, ValueError, TimeoutError, sqlite3.Error, OSError):
             output.value = "Health Connect could not complete the request."
         finally:
+            busy = False
             for button in buttons:
                 button.disabled = False
             page.update()
@@ -151,13 +197,83 @@ def main(page: ft.Page) -> None:
 
         await run(check)
 
+    async def request_basic(_):
+        async def grant():
+            states = await connector.request_permissions(tuple(Metric))
+            return "\n".join(f"{metric.value.capitalize()} {status}." for metric, status in states.items())
+
+        await run(grant)
+
+    async def request_history(_):
+        async def grant():
+            return f"History permission {await connector.request_history_permission()}."
+
+        await run(grant)
+
+    async def probe_older(_):
+        async def probe():
+            access = await connector.access_snapshot()
+            if access.today is None or access.metrics.get(Metric.STEPS) != "ready":
+                return "Older Steps probe unavailable."
+            day = access.today - timedelta(days=45)
+            result = await connector.read_aggregates(day, day + timedelta(days=1), (Metric.STEPS,), toolbox_only=True)
+            steps = result.metrics.get(Metric.STEPS)
+            if steps is None or steps.status != "ok":
+                return f"Older Steps probe {result.status if steps is None else steps.status}."
+            matches = len(steps.days) == 1 and steps.days[0].value == HISTORY_FIXTURES[45]
+            return "Older Steps probe matched." if matches else "Older Steps probe differed."
+
+        await run(probe)
+
+    def history_action(method):
+        async def on_click(_=None):
+            async def action():
+                view = await method()
+                if view is None:
+                    return "Local cache cleared and disconnected."
+                report = format_history(view)
+                return report if last_windows is None else f"{report}\nLast refresh planned {last_windows} windows."
+
+            await run(action)
+
+        return on_click
+
+    history_buttons = []
+    if history is not None:
+        history_buttons = [
+            ft.Button("Request basic access", on_click=request_basic),
+            ft.Button("Request older history", on_click=request_history),
+            ft.OutlinedButton("Probe older Steps fixture", on_click=probe_older),
+            ft.Button("Enable local synthetic cache", on_click=history_action(history.initialize)),
+            ft.Button("Refresh history", on_click=history_action(history.refresh)),
+            ft.Button("Reconcile retained history", on_click=history_action(lambda: history.refresh(reconcile=True))),
+            ft.OutlinedButton("Check cached history", on_click=history_action(history.get_history)),
+            ft.OutlinedButton("Clear local cache and disconnect", on_click=history_action(history.disconnect)),
+        ]
+
+        async def lifecycle(event):
+            if event.state == ft.AppLifecycleState.RESUME:
+                if not busy:
+                    await history_action(history.on_resume)()
+            elif event.state in (ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE, ft.AppLifecycleState.DETACH):
+                history.on_pause()
+
+        page.on_app_lifecycle_state_change = lifecycle
+
     buttons = [
+        *history_buttons,
         ft.OutlinedButton("Check access", on_click=status),
         *(ft.Button(f"Request {metric.value.capitalize()} access", on_click=request(metric)) for metric in Metric),
         ft.Button("Check synthetic fixtures", on_click=read),
         ft.OutlinedButton("Read legacy Steps", on_click=read_legacy),
     ]
-    page.add(ft.Text("Health Connect", size=24), *buttons, output)
+    page.add(
+        ft.Text("Health Connect", size=24),
+        ft.Text("Older history is optional. It can fill up to 90 completed days for your granted metrics."),
+        output, *buttons,
+    )
+    if history is not None:
+        page.run_task(history_action(history.on_resume))
 
 
 ft.run(main)

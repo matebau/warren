@@ -5,10 +5,23 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
 class HealthQueryTest {
+    @Test
+    fun basicFloorExcludesThePotentiallyTruncatedGrantBoundaryDay() {
+        val zone = ZoneId.of("Europe/Budapest")
+        assertEquals(LocalDate.of(2026, 11, 6), conservativeBasicStart(Instant.parse("2026-12-05T15:00:00Z"), zone))
+    }
+
+    @Test
+    fun basicFloorRemainsConservativeAcrossTheAutumnTransition() {
+        val zone = ZoneId.of("Europe/Budapest")
+        assertEquals(LocalDate.of(2026, 9, 27), conservativeBasicStart(Instant.parse("2026-10-25T22:30:00Z"), zone))
+    }
+
     @Test
     fun paginationContinuesThroughEmptyPageAndDeduplicatesById() = runBlocking {
         val requests = mutableListOf<String?>()

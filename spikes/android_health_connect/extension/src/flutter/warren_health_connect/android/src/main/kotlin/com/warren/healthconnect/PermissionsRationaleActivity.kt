@@ -12,6 +12,7 @@ class PermissionsRationaleActivity : Activity() {
             setPadding(padding, padding, padding, padding)
             textSize = 18f
             text = "Warren reads the Steps, Sleep or Exercise data you choose for local tests with synthetic records. " +
+                "Optional older-data access can fill up to 90 completed local days for those metrics. " +
                 "Warren keeps the results in memory on this device. " +
                 "You can revoke access in Health Connect's app permissions."
         })

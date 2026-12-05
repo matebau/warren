@@ -1,5 +1,5 @@
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from types import MappingProxyType
@@ -15,9 +15,20 @@ class Metric(StrEnum):
 QueryStatus = Literal["ok", "invalid_input", "unavailable", "update_required", "error"]
 MetricStatus = Literal["ok", "empty", "denied", "unavailable", "update_required", "error"]
 PermissionStatus = Literal["ready", "denied", "unavailable", "update_required", "error"]
+HistoryStatus = Literal["ready", "denied", "unsupported", "unavailable", "update_required", "error"]
 Unit = Literal["steps", "seconds"]
 MAX_DAYS = 30
 SCHEMA_VERSION = 1
+
+
+@dataclass(frozen=True, slots=True)
+class AccessSnapshot:
+    status: Literal["ok", "unavailable", "update_required", "error"]
+    history: HistoryStatus
+    timezone: str | None = None
+    today: date | None = None
+    basic_start: date | None = None
+    metrics: Mapping[Metric, PermissionStatus] = field(default_factory=lambda: MappingProxyType({}))
 
 
 @dataclass(frozen=True, slots=True)

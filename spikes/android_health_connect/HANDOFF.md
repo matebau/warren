@@ -2,6 +2,8 @@
 
 This Android prototype uses synthetic records only. The existing [connector contract](CONNECTOR.md) documents the full return shape and the [Milestone 2 test report](MILESTONE-2-TEST.md) records the verified Android 15 phone run. The [standalone host example](examples/host_adapter.py) exercises the proposed async boundary and remains outside Attila's UI.
 
+For the newer opt-in repository and foreground launch/resume example, see the [longitudinal handoff](LONGITUDINAL.md). The live-only example and its Milestone 3 evidence remain below.
+
 ## Package and call the connector
 
 If the host build root is `Attila/user_interface/`, use these entries in its proposed `pyproject.toml` after both directories are available in the integration checkout. Flet resolves `dev_packages` relative to the build root, even if the packaged source directory is different. With Flet 1.1.4, `[project].dependencies` takes precedence over `requirements.txt` for this build, so carry the host's dependencies across. Attila's current requirements include Flet and `tzdata`.
@@ -72,6 +74,6 @@ Use native daily Sleep duration as the daily total. It splits eligible sleep at 
 
 ## Release boundary and verification
 
-Keep the prototype local and synthetic, with explicit foreground reads and the current three read permissions. The verified standalone APK has no internet permission and disables backup. Before enabling the connector in a host, audit the merged manifest, backup, logs, telemetry, data flows, and whether Flet executes locally or across a network. Keep health records out of persistence and external transfers. Production eligibility for Warren's financial-behavior use of Health Connect remains unconfirmed and is a release gate. [Connector release gate](CONNECTOR.md#production-release-gate)
+The live-only example uses the three metric read permissions and keeps results in memory. The verified standalone APK has no internet permission and disables backup. Before enabling the connector in a host, audit the merged manifest, backup, logs, telemetry, data flows, and whether Flet executes locally or across a network. The optional synthetic SQLite workflow has separate consent and retention rules. Production eligibility for Warren's financial-behavior use of Health Connect remains unconfirmed and is a release gate. [Connector release gate](CONNECTOR.md#production-release-gate)
 
 Milestone 3 passed 34 Python tests, including five new example tests. The bridge is unchanged. The APK build and physical Android 15 checks belong to Milestone 2 and were not rerun. Android 13 remains untested. [Milestone 2 device evidence](MILESTONE-2-TEST.md)

@@ -6,7 +6,7 @@ from typing import Literal, Required, TypedDict
 import flet as ft
 
 from .contract import (
-    Metric, PermissionStatus, QueryResult, build_read_args, decode_read_result,
+    AccessSnapshot, HistoryStatus, Metric, PermissionStatus, QueryResult, build_read_args, decode_read_result,
     normalize_metrics,
 )
 
@@ -44,11 +44,53 @@ class HealthConnect(ft.Service):
         """Read a complete local date window, without opening a permission prompt."""
         selected = normalize_metrics(metrics)
         args = build_read_args(start_date, end_date, selected)
+        return await self._read("read", args, selected)
+
+    async def read_aggregates(
+        self, start_date: date, end_date: date, metrics: Iterable[Metric | str], *, toolbox_only: bool = False,
+    ) -> QueryResult:
+        """Read native aggregates for acquisition without scanning raw sessions."""
+        selected = normalize_metrics(metrics)
+        args = build_read_args(start_date, end_date, selected)
+        return await self._read("readAggregates", {**args, "toolbox_only": toolbox_only}, selected)
+
+    async def _read(self, method, args, selected) -> QueryResult:
         try:
-            response = await self._invoke_method("read", args, timeout=90)
+            response = await self._invoke_method(method, args, timeout=90)
             return decode_read_result(response, selected)
         except (RuntimeError, TimeoutError, ValueError):
             return decode_read_result({"schema_version": 1, "status": "error"}, selected)
+
+    async def access_snapshot(self) -> AccessSnapshot:
+        return await self._access("accessSnapshot", 15)
+
+    async def history_status(self) -> HistoryStatus:
+        return (await self.access_snapshot()).history
+
+    async def request_history_permission(self) -> HistoryStatus:
+        """Open Android's older-data permission prompt after an explicit user action."""
+        return (await self._access("requestHistoryPermission", 180)).history
+
+    async def _access(self, method: str, timeout: int) -> AccessSnapshot:
+        try:
+            response = await self._invoke_method(method, timeout=timeout)
+            if response["schema_version"] != 1:
+                raise ValueError
+            status = response["status"]
+            if status in ("unavailable", "update_required", "error"):
+                return AccessSnapshot(status, status)
+            history = response["history"]
+            zone = response["timezone"]
+            today = date.fromisoformat(response["today"])
+            basic_start = date.fromisoformat(response["basic_start"])
+            grants = {metric: response["metrics"][metric.value] for metric in Metric}
+            if (status == "ok" and history in ("ready", "denied", "unsupported")
+                    and isinstance(zone, str) and zone and today > basic_start
+                    and all(grant in ("ready", "denied") for grant in grants.values())):
+                return AccessSnapshot("ok", history, zone, today, basic_start, MappingProxyType(grants))
+        except (RuntimeError, TimeoutError, ValueError, TypeError, KeyError):
+            pass
+        return AccessSnapshot("error", "error")
 
     async def _permissions(self, method, metrics, timeout) -> Mapping[Metric, PermissionStatus]:
         selected = normalize_metrics(metrics)

@@ -1,6 +1,6 @@
 # Warren Health Connect spike
 
-Start with the [host handoff](HANDOFF.md) for integration. The [connector guide](CONNECTOR.md) describes the full contract and harness. The instructions below document the original Steps-only spike at [`f0c9720`](https://github.com/matebau/warren/commit/f0c972072132bc9ffd7a87390c30728230da243a).
+Start with the [host handoff](HANDOFF.md) for integration. The [connector guide](CONNECTOR.md) covers live reads, and the [longitudinal guide](LONGITUDINAL.md) covers optional older-data access and local retention. The instructions below document the original Steps-only spike at [`f0c9720`](https://github.com/matebau/warren/commit/f0c972072132bc9ffd7a87390c30728230da243a).
 
 ## Milestone 1 reproduction
 

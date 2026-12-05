@@ -2,6 +2,8 @@
 
 Warren's Python/Flet prototype imports Steps, Sleep sessions, and Exercise sessions on demand from the device's Health Connect provider. The extension stays at `extension/` beside the standalone test harness. It uses Flet 1.1.4 and AndroidX Health Connect 1.1.0.
 
+For optional older-data access and SQLite acquisition, see the [longitudinal API and test procedure](LONGITUDINAL.md). The live contract below still describes `read()` and the legacy Steps methods.
+
 ## Use in a Flet host
 
 Add `warren-health-connect` and `flet==1.1.4` to the host app's project dependencies and map `warren-health-connect` to the extension directory relative to the app's `pyproject.toml`. Use the example in `app/pyproject.toml`. This extension's Android manifest supplies `android.permission.health.READ_STEPS`, `android.permission.health.READ_SLEEP`, and `android.permission.health.READ_EXERCISE`, the provider query and both rationale entry points. Build an Android APK so Flet packages the Dart and Kotlin bridge. The standalone host removes internet access and disables app backup. A future host must audit its own merged manifest and privacy behavior before integrating the connector.
@@ -71,4 +73,4 @@ On Android 13 the Health Connect provider must be installed separately, and the 
 
 ## Production release gate
 
-This feature remains an optional prototype for synthetic local data. Warren's proposed use of health data to understand financial behavior has not been confirmed eligible. Before enabling real-user collection, confirm that the intended feature is an approved use and document why each of Steps, Sleep, and Exercise is necessary to deliver it. Review consent, disclosure, retention, privacy protections, and the Play Console health app and permission declarations. Local processing and an Android grant do not establish Play eligibility. [Google Play approved uses and sensitive-data requirements](https://support.google.com/googleplay/android-developer/answer/16558241) · [Android health permission guidance](https://support.google.com/googleplay/android-developer/answer/12991134)
+This feature remains an optional prototype for synthetic local data. Warren's proposed use of health data to understand financial behavior has not been confirmed eligible. Before enabling real-user collection, confirm that the intended feature is an approved use and document why each metric and the history permission are necessary. Review consent, disclosure, retention, privacy protections, and the Play Console health app and permission declarations. Local processing and an Android grant do not establish Play eligibility. [Google Play approved uses and sensitive-data requirements](https://support.google.com/googleplay/android-developer/answer/16558241) · [Android health permission guidance](https://support.google.com/googleplay/android-developer/answer/12991134)

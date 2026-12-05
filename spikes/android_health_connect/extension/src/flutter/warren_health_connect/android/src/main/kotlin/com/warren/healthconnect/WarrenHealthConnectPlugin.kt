@@ -3,6 +3,8 @@ package com.warren.healthconnect
 import android.content.Context
 import android.content.Intent
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
+import androidx.health.connect.client.permission.HealthPermission
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -12,16 +14,24 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import java.time.DateTimeException
+import java.time.Instant
+import java.time.ZoneId
+
+internal const val HISTORY_PERMISSION = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
 
 class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
     private lateinit var context: Context
     private lateinit var channel: MethodChannel
     private lateinit var scope: CoroutineScope
     private var activityBinding: ActivityPluginBinding? = null
-    private data class PendingPermission(val metrics: List<HealthMetric>, val result: MethodChannel.Result)
+    private data class PendingPermission(
+        val metrics: List<HealthMetric>, val history: Boolean, val result: MethodChannel.Result,
+    )
     private var pendingPermission: PendingPermission? = null
 
     private val listener = PluginRegistry.ActivityResultListener { requestCode, resultCode, _ ->
@@ -33,7 +43,8 @@ class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
             if (resultCode == StepsPermissionActivity.ERROR) {
                 pending.result.success(status("error"))
             } else {
-                handle("metricStatus", mapOf("metrics" to pending.metrics.map { it.key }), pending.result)
+                if (pending.history) handle("accessSnapshot", null, pending.result)
+                else handle("metricStatus", mapOf("metrics" to pending.metrics.map { it.key }), pending.result)
             }
             true
         }
@@ -53,21 +64,42 @@ class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
     }
 
     private fun handle(method: String, arguments: Any?, result: MethodChannel.Result) {
-        if (method !in setOf("metricStatus", "requestPermissions", "read")) {
+        val historyCall = method in setOf("accessSnapshot", "requestHistoryPermission")
+        val aggregatesOnly = method == "readAggregates"
+        val read = method == "read" || aggregatesOnly
+        if (!historyCall && !read && method !in setOf("metricStatus", "requestPermissions")) {
             result.notImplemented()
             return
         }
-        val metrics: List<HealthMetric>
-        val window: HealthWindow?
+        var metrics = HealthMetric.entries.toList()
+        var window: HealthWindow? = null
+        var toolboxOnly = false
         try {
-            val args = requireNotNull(arguments as? Map<*, *>)
-            val names = requireNotNull(args["metrics"] as? List<*>)
-            require(names.isNotEmpty() && names.size <= HealthMetric.entries.size)
-            metrics = names.map { name -> requireNotNull(HealthMetric.entries.find { it.key == name }) }
-            require(metrics.distinct().size == metrics.size)
-            val keys = if (method == "read") setOf("metrics", "start_date", "end_date") else setOf("metrics")
-            require(args.keys.all { it in keys })
-            window = if (method == "read") HealthWindow(args) else null
+            if (historyCall) {
+                require(arguments == null)
+            } else {
+                val args = requireNotNull(arguments as? Map<*, *>)
+                val names = requireNotNull(args["metrics"] as? List<*>)
+                require(names.isNotEmpty() && names.size <= HealthMetric.entries.size)
+                metrics = names.map { name -> requireNotNull(HealthMetric.entries.find { it.key == name }) }
+                require(metrics.distinct().size == metrics.size)
+                val keys = when {
+                    aggregatesOnly -> setOf("metrics", "start_date", "end_date", "toolbox_only")
+                    read -> setOf("metrics", "start_date", "end_date")
+                    else -> setOf("metrics")
+                }
+                require(args.keys.all { it in keys })
+                if (read) {
+                    val zone = ZoneId.systemDefault()
+                    val today = Instant.now().atZone(zone).toLocalDate()
+                    window = HealthWindow(args, zone, today)
+                    if (aggregatesOnly) {
+                        require(args.containsKey("start_date") && args.containsKey("end_date"))
+                        require(window.start >= today.minusDays(90))
+                        toolboxOnly = requireNotNull(args["toolbox_only"] as? Boolean)
+                    }
+                }
+            }
         } catch (_: IllegalArgumentException) {
             result.success(status("invalid_input"))
             return
@@ -91,11 +123,34 @@ class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
                 }
 
                 val client = HealthConnectClient.getOrCreate(context)
-                if (window != null) {
-                    result.success(readHealth(client, metrics, window))
+                val query = window
+                if (query != null) {
+                    result.success(withTimeout(80_000) { readHealth(client, metrics, query, aggregatesOnly, toolboxOnly) })
                     return@launch
                 }
                 val granted = client.permissionController.getGrantedPermissions()
+                if (historyCall) {
+                    val history = when {
+                        client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY) !=
+                            HealthConnectFeatures.FEATURE_STATUS_AVAILABLE -> "unsupported"
+                        HISTORY_PERMISSION in granted -> "ready"
+                        else -> "denied"
+                    }
+                    if (method == "requestHistoryPermission" && history == "denied") {
+                        launchPermissionRequest(metrics, listOf(HISTORY_PERMISSION), result, history = true)
+                    } else {
+                        val now = Instant.now()
+                        val zone = ZoneId.systemDefault()
+                        val local = now.atZone(zone)
+                        val basicStart = conservativeBasicStart(now, zone)
+                        result.success(status("ok") + mapOf(
+                            "history" to history, "timezone" to zone.id,
+                            "today" to local.toLocalDate().toString(), "basic_start" to basicStart.toString(),
+                            "metrics" to metrics.associate { it.key to if (it.permission in granted) "ready" else "denied" },
+                        ))
+                    }
+                    return@launch
+                }
                 val missing = metrics.map { it.permission }.filterNot(granted::contains)
                 if (method == "requestPermissions" && missing.isNotEmpty()) {
                     launchPermissionRequest(metrics, missing, result)
@@ -104,6 +159,8 @@ class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
                         metric.key to if (metric.permission in granted) "ready" else "denied"
                     }))
                 }
+            } catch (_: TimeoutCancellationException) {
+                result.success(status("error"))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -114,14 +171,14 @@ class WarrenHealthConnectPlugin : FlutterPlugin, ActivityAware {
 
     @Suppress("DEPRECATION")
     private fun launchPermissionRequest(
-        metrics: List<HealthMetric>, missing: List<String>, result: MethodChannel.Result,
+        metrics: List<HealthMetric>, missing: List<String>, result: MethodChannel.Result, history: Boolean = false,
     ) {
         val activity = activityBinding?.activity
         if (activity == null || pendingPermission != null) {
             result.success(status("error"))
             return
         }
-        pendingPermission = PendingPermission(metrics, result)
+        pendingPermission = PendingPermission(metrics, history, result)
         try {
             val intent = Intent(activity, StepsPermissionActivity::class.java)
                 .putStringArrayListExtra(StepsPermissionActivity.PERMISSIONS, ArrayList(missing))

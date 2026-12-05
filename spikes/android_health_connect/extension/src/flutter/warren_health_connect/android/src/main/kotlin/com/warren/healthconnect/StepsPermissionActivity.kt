@@ -19,7 +19,7 @@ class StepsPermissionActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             try {
                 val permissions = intent.getStringArrayListExtra(PERMISSIONS)?.toSet().orEmpty()
-                require(permissions.isNotEmpty() && permissions.all { permission ->
+                require(permissions == setOf(HISTORY_PERMISSION) || permissions.isNotEmpty() && permissions.all { permission ->
                     HealthMetric.entries.any { it.permission == permission }
                 })
                 launcher.launch(permissions)
