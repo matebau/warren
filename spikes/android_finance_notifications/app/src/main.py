@@ -216,7 +216,6 @@ class PilotDiagnostic:
     def __init__(self, page, connector):
         self.page = page
         self.connector = connector
-        self.root = ft.Column(expand=True, scroll=ft.ScrollMode.AUTO, spacing=12)
         self.selected = {source: ft.Checkbox(label=name, value=False) for source, name in SOURCE_NAMES.items()}
         self.states = {}
         self.records = {}
@@ -224,6 +223,28 @@ class PilotDiagnostic:
         self.busy = False
         self.generation = 0
         self.note = ""
+        self.refresh_revision = 0
+        self.refresh_button = ft.OutlinedButton("Refresh pilot", on_click=self.refresh)
+        self.start_button = ft.Button("Start selected 15-minute pilot", on_click=self.start)
+        self.stop_button = ft.Button("Stop pilot", on_click=self.stop)
+        self.clear_button = ft.OutlinedButton("Clear both pilot caches", on_click=lambda _: self.confirm_clear())
+        self.actions = ft.Column()
+        self.source_panels = {source: ft.Column() for source in SOURCE_NAMES}
+        self.feedback = ft.Text(visible=False)
+        self.root = ft.Column([
+            ft.Text("Real purchase pilot", size=24, weight=ft.FontWeight.W_700),
+            ft.Text(
+                "Android notification access is broad. Select only your own sources to authorize a 15-minute "
+                "local window. Warren checks only new posts while connected and only stores recognized purchase "
+                "fields in app-private, unencrypted SQLite. Delivery may be incomplete. Use the clear controls "
+                "to delete the pilot cache."
+            ),
+            ft.Text("Wallet and Revolut formats are unverified. Unknown or unverified formats produce only safe counters."),
+            self.refresh_button,
+            self.feedback,
+            self.actions,
+            *self.source_panels.values(),
+        ], expand=True, scroll=ft.ScrollMode.AUTO, spacing=12, visible=False)
 
     def active_sources(self):
         return tuple(source for source, state in self.states.items() if state.consent)
@@ -243,11 +264,12 @@ class PilotDiagnostic:
         if not self.foreground or self.busy:
             return
         self.busy = True
+        self.refresh_revision += 1
         generation = self.generation
         self.records = {}
+        self.note = ""
         self.render()
         try:
-            self.note = ""
             if action is not None and await action() != "ok":
                 self.note = "The action could not complete. Check the listener grant and synthetic mode, then try again."
             states = {}
@@ -256,8 +278,10 @@ class PilotDiagnostic:
                 state = await self.connector.real_status(source)
                 if state.consent and state.granted and state.connected:
                     before_id = cursor[1] if cursor is not None and cursor[0] == source else None
-                    records[source] = await self.connector.read_real_observations(source, before_id=before_id)
+                    page = await self.connector.read_real_observations(source, before_id=before_id)
                     state = await self.connector.real_status(source)
+                    if state.consent and state.granted and state.connected:
+                        records[source] = page
                 states[source] = state
             if generation == self.generation:
                 self.states = states
@@ -275,19 +299,20 @@ class PilotDiagnostic:
     async def watch_access(self):
         while True:
             await asyncio.sleep(2)
-            if not self.foreground or self.busy:
-                continue
-            generation = self.generation
-            for source in self.active_sources():
-                if self.busy or generation != self.generation:
-                    break
-                state = await self.connector.real_status(source)
-                if generation == self.generation and not self.busy and not (
-                    state.consent and state.granted and state.connected
-                ):
-                    self.records.pop(source, None)
-                    self.states[source] = state
-                    self.render()
+            await self.check_access()
+
+    async def check_access(self):
+        if not self.foreground or self.busy:
+            return
+        revision = self.generation, self.refresh_revision
+        for source in self.active_sources():
+            state = await self.connector.real_status(source)
+            if revision != (self.generation, self.refresh_revision):
+                return
+            if not (state.consent and state.granted and state.connected):
+                self.records.pop(source, None)
+                self.states[source] = state
+                self.render()
 
     async def start(self, _):
         sources = tuple(source for source, checkbox in self.selected.items() if checkbox.value)
@@ -321,14 +346,20 @@ class PilotDiagnostic:
         status = self.states.get(source, ListenerStatus("error"))
         rows = self.records.get(source, ObservationPage("denied"))
         controls = [ft.Text(SOURCE_NAMES[source], weight=ft.FontWeight.W_700)]
+        if self.busy:
+            return [*controls, ft.Text("Checking source access?")]
         if status.status != "ok":
-            controls.append(ft.Text("Source status unavailable."))
+            controls.append(ft.Text("Source status unavailable. Refresh to try again."))
         else:
             controls.append(ft.Text(
                 f"Local consent {'On' if status.consent else 'Off'} ? "
                 f"Android grant {'On' if status.granted else 'Off'} ? "
                 f"Listener {'Connected' if status.connected else 'Disconnected'}"
             ))
+        if status.status == "ok" and not status.consent:
+            controls.append(ft.Text("No active pilot for this source. Counters are available during an authorized window."))
+        elif status.status == "ok" and not (status.granted and status.connected):
+            controls.append(ft.Text("Listener access is unavailable. Counters and observations are hidden."))
         if status.consent and status.granted and status.connected:
             async def stop_source(_):
                 await self.refresh(action=lambda: self.connector.stop_pilot(source))
@@ -356,44 +387,34 @@ class PilotDiagnostic:
                 if rows.next_before_id is not None:
                     controls.append(ft.OutlinedButton(f"Older {SOURCE_NAMES[source]} observations", on_click=older))
             elif rows.status == "ok":
-                controls.append(ft.Text("No authorized observations."))
+                controls.append(ft.Text("No purchase observations in this window."))
+            else:
+                controls.append(ft.Text("Observation page unavailable. Refresh to try again."))
         controls.append(ft.OutlinedButton(
             f"Clear {SOURCE_NAMES[source]} cache", on_click=lambda _: self.confirm_clear(source),
         ))
         return controls
 
     def render(self):
-        controls = [ft.Text("Real purchase pilot", size=24, weight=ft.FontWeight.W_700)]
-        if self.foreground:
-            controls.extend([
-                ft.Text(
-                    "Android notification access is broad. Select only your own sources to authorize a 15-minute "
-                    "local window. Warren checks only new posts while connected and only stores recognized purchase "
-                    "fields in app-private, unencrypted SQLite. Delivery may be incomplete. Use the clear controls "
-                    "to delete the pilot cache."
-                ),
-                ft.Text("Wallet and Revolut formats are unverified. Unknown or unverified formats produce only safe counters."),
-            ])
-            if self.busy:
-                controls.append(ft.ProgressBar())
-            else:
-                controls.append(ft.OutlinedButton("Refresh pilot", on_click=self.refresh))
-                if self.active_sources():
-                    controls.append(ft.Button("Stop pilot", on_click=self.stop))
-                else:
-                    controls.extend(self.selected.values())
-                    controls.append(ft.Button("Start selected 15-minute pilot", on_click=self.start))
-                controls.append(ft.OutlinedButton("Clear both pilot caches", on_click=lambda _: self.confirm_clear()))
-                for source in SOURCE_NAMES:
-                    controls.extend(self.source_controls(source))
-                if self.note:
-                    controls.append(ft.Text(self.note))
-        self.root.controls = controls
+        self.root.visible = self.foreground
+        for button in (self.refresh_button, self.start_button, self.stop_button, self.clear_button):
+            button.disabled = self.busy
+        for checkbox in self.selected.values():
+            checkbox.disabled = self.busy
+        self.actions.controls = [self.stop_button] if self.active_sources() else [
+            *self.selected.values(), self.start_button,
+        ]
+        self.actions.controls.append(self.clear_button)
+        self.feedback.value = "Refreshing pilot status?" if self.busy else self.note
+        self.feedback.visible = bool(self.feedback.value)
+        for source, panel in self.source_panels.items():
+            panel.controls = self.source_controls(source) if self.foreground else []
         try:
-            if self.root.page is self.page:
-                self.root.update()
+            mounted_page = self.root.page
         except RuntimeError:
-            pass
+            return
+        if mounted_page is self.page:
+            self.root.update()
 
 
 def main(page: ft.Page) -> None:

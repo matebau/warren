@@ -1,5 +1,6 @@
 """Offline contract, storage and control tests using fictional data."""
 
+import asyncio
 import re
 import sqlite3
 import tempfile
@@ -8,8 +9,10 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+import flet as ft
+
 from test_contract import page, row, state
-from test_harness import HARNESS, TestPage, text_of
+from test_harness import HARNESS, TestPage
 from test_store_schema import DDL_SOURCE
 from warren_finance_notifications import FinanceNotifications
 from warren_finance_notifications.contract import REAL_PACKAGES, REAL_REASONS, decode_page, decode_status
@@ -89,6 +92,12 @@ class RealControlsTests(unittest.IsolatedAsyncioTestCase):
             invoke.assert_awaited_with("stopPilot", {"source": None}, timeout=15)
 
 
+def pilot_text(control):
+    if isinstance(control, ft.Text):
+        return control.value if control.visible else ""
+    return "\n".join(pilot_text(child) for child in getattr(control, "controls", ()))
+
+
 class PilotViewTests(unittest.IsolatedAsyncioTestCase):
     async def test_source_selection_and_clear_require_user_actions(self):
         connector = FinanceNotifications()
@@ -133,8 +142,87 @@ class PilotViewTests(unittest.IsolatedAsyncioTestCase):
         view = HARNESS["PilotDiagnostic"](TestPage(), connector)
         with patch.object(FinanceNotifications, "_invoke_method", side_effect=bridge):
             await view.resume()
-            self.assertNotIn("Example Bakery", text_of(view))
-            self.assertIn("Android grant Off", text_of(view))
+            self.assertNotIn("Example Bakery", pilot_text(view.root))
+            self.assertIn("Android grant Off", pilot_text(view.root))
+
+
+    async def test_refresh_keeps_controls_and_explains_inactive_sources(self):
+        connector = FinanceNotifications()
+        waiting = asyncio.Event()
+        resume = asyncio.Event()
+
+        async def bridge(method, args, **_):
+            self.assertEqual(method, "realStatus")
+            waiting.set()
+            await resume.wait()
+            return pilot_state(args["source"], consent=False, source_mode="off")
+
+        view = HARNESS["PilotDiagnostic"](TestPage(), connector)
+        panels = tuple(view.root.controls)
+        with patch.object(FinanceNotifications, "_invoke_method", side_effect=bridge):
+            pending = asyncio.create_task(view.resume())
+            try:
+                await waiting.wait()
+                self.assertEqual(tuple(view.root.controls), panels)
+                self.assertTrue(view.refresh_button.disabled)
+                self.assertIn("Checking source access", pilot_text(view.root))
+            finally:
+                resume.set()
+                await pending
+        self.assertEqual(tuple(view.root.controls), panels)
+        self.assertFalse(view.refresh_button.disabled)
+        text = pilot_text(view.root)
+        self.assertEqual(text.count("No active pilot for this source"), 2)
+        self.assertNotIn("Accepted 0", text)
+
+    async def test_rejected_callbacks_show_counters_without_observations(self):
+        async def bridge(method, args, **_):
+            source = args["source"]
+            if method == "readRealObservations":
+                self.assertEqual(source, "wallet")
+                return page()
+            if source == "wallet":
+                reasons = dict.fromkeys(REAL_REASONS, 0)
+                reasons["unrecognized_format"] = 1
+                return pilot_state(source, rejected=1, rejected_by_reason=reasons)
+            return pilot_state(source, consent=False, source_mode="off")
+
+        view = HARNESS["PilotDiagnostic"](TestPage(), FinanceNotifications())
+        with patch.object(FinanceNotifications, "_invoke_method", side_effect=bridge):
+            await view.resume()
+        text = pilot_text(view.root)
+        self.assertIn("Rejected 1", text)
+        self.assertIn("No purchase observations", text)
+        self.assertEqual(text.count("No active pilot for this source"), 1)
+
+    async def test_older_poll_does_not_replace_a_new_refresh(self):
+        poll_started = asyncio.Event()
+        poll_release = asyncio.Event()
+        poll_task = None
+
+        async def bridge(method, args, **_):
+            source = args["source"]
+            if method == "readRealObservations":
+                return page()
+            if source == "revolut":
+                return pilot_state(source, consent=False, source_mode="off")
+            if asyncio.current_task() is poll_task:
+                poll_started.set()
+                await poll_release.wait()
+                return pilot_state(source, consent=False, source_mode="off")
+            return pilot_state(source)
+
+        view = HARNESS["PilotDiagnostic"](TestPage(), FinanceNotifications())
+        with patch.object(FinanceNotifications, "_invoke_method", side_effect=bridge):
+            await view.resume()
+            poll_task = asyncio.create_task(view.check_access())
+            try:
+                await poll_started.wait()
+                await view.refresh()
+            finally:
+                poll_release.set()
+                await poll_task
+        self.assertEqual(view.active_sources(), ("wallet",))
 
 
 class IsolatedStoreTests(unittest.TestCase):
