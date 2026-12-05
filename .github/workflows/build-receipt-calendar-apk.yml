@@ -1,0 +1,63 @@
+name: Build Warren Android APK (receipt-calendar-integration)
+
+on:
+  push:
+    branches:
+      - receipt-calendar-integration
+    paths:
+      - "receipt-reader/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Flet CLI and app dependencies
+        working-directory: receipt-reader
+        run: |
+          python -m pip install --upgrade pip
+          pip install "flet==1.1.4" "flet-cli==1.1.4"
+
+      - name: Build Android ARM64 APK
+        working-directory: receipt-reader
+        env:
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: "utf-8"
+        run: |
+          flet build apk --arch arm64-v8a --python-version 3.12 --yes --no-rich-output
+
+      - name: Prepare versioned APK filename
+        id: apk
+        working-directory: receipt-reader
+        run: |
+          VERSION=$(python -c 'from pathlib import Path; import tomllib; print(tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"])')
+          TS=$(date -u +%Y%m%dT%H%M%SZ)
+          OUT="apk-releases/warren-receipts-${VERSION}-${TS}.apk"
+          mkdir -p apk-releases
+          cp build/apk/app-release.apk "$OUT" 2>/dev/null || cp build/apk/*.apk "$OUT"
+          echo "apk_path=receipt-reader/$OUT" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$(basename "$OUT")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.apk_name }}
+          path: ${{ steps.apk.outputs.apk_path }}
+          retention-days: 30

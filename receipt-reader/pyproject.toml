@@ -1,6 +1,6 @@
 [project]
 name = "warren-receipts"
-version = "0.1.4"
+version = "0.1.5"
 requires-python = ">=3.12"
 dependencies = [
     "flet==1.1.4",
@@ -9,6 +9,8 @@ dependencies = [
     "flet-permission-handler==1.1.4",
     "flet-secure-storage==1.1.4",
     "google-genai>=3.3,<4",
+    "httpx>=0.28.1",
+    "tzdata>=2024.1",
 ]
 
 [dependency-groups]
@@ -17,13 +19,13 @@ dev = ["flet-cli==1.1.4", "flet-desktop==1.1.4"]
 [tool.flet]
 product = "Warren Receipts"
 org = "com.warren"
-build_number = 5
+build_number = 6
 
 [tool.flet.app]
 path = "."
 exclude = [
     "receipt_base_key.py", "receipt_gui.pyw", "images", "output",
-    "apk-releases", "build_apk.ps1", "androidfeedback",
+    "apk-releases", "build_apk.ps1", "androidfeedback", "test_calendar.py",
 ]
 
 # The generated Android build needs no desktop plugin symlinks.
@@ -34,3 +36,4 @@ enable-linux-desktop = false
 [tool.flet.android.permission]
 "android.permission.CAMERA" = true
 "android.permission.ACCESS_COARSE_LOCATION" = true
+"android.permission.INTERNET" = true
