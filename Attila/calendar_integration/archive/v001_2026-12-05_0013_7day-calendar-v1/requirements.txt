@@ -1,0 +1,8 @@
+# Optional dependencies for LIVE Google Calendar OAuth sync, IANA tzdata on Windows, and tests.
+# Offline mock mode, SQLite persistence, processing, and HTML preview require ZERO external packages.
+
+google-api-python-client>=2.100.0
+google-auth-httplib2>=0.2.0
+google-auth-oauthlib>=1.2.0
+tzdata>=2024.1
+pytest>=8.0.0

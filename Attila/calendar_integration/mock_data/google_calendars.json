@@ -1,0 +1,28 @@
+{
+  "kind": "calendar#calendarList",
+  "etag": "\"mock-calendar-list-v2\"",
+  "items": [
+    {
+      "kind": "calendar#calendarListEntry",
+      "id": "primary",
+      "summary": "Attila - Személyes & Munka",
+      "description": "Személyes programok, diákmunka műszakok, tanulás és határidők",
+      "timeZone": "Europe/Budapest",
+      "primary": true,
+      "selected": true,
+      "accessRole": "owner",
+      "backgroundColor": "#f59e0b"
+    },
+    {
+      "kind": "calendar#calendarListEntry",
+      "id": "neptun_orarend@group.calendar.google.com",
+      "summary": "Neptun - Fizika Órarend",
+      "description": "Neptunból feliratkozott egyetemi órák, laborok, ZH-k és vizsgák",
+      "timeZone": "Europe/Budapest",
+      "primary": false,
+      "selected": true,
+      "accessRole": "reader",
+      "backgroundColor": "#2563eb"
+    }
+  ]
+}

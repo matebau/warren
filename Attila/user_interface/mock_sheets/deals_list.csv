@@ -1,0 +1,13 @@
+id,item_name,usual_store,usual_price_huf,best_store,best_price_huf,savings_huf,route_option,extra_walk_m,note
+deal_01,Milka tejcsokoládé 100g,Spar ToGo,699,Lidl,449,250,optimal,180,Indicative Árfigyelő price; 36% cheaper than impulse buy
+deal_02,Mizo tej 1L 2.8%,Spar,549,Aldi,389,160,fastest,0,Indicative price; Aldi is directly along daily route
+deal_03,Csirkemell filé 1kg,Spar,2490,Lidl,1890,600,optimal,220,Indicative price; strong savings for 220m walk
+deal_04,Zabpehely 500g,Tesco,599,Penny,399,200,cheapest,520,Indicative price; best paired with weekly shop
+deal_05,Banán 1kg,Spar,699,Aldi,499,200,fastest,50,Indicative price; near transit stop
+deal_06,Gyermelyi spagetti tészta 500g,Spar,649,Lidl,429,220,optimal,180,Indicative price; bundle with chicken & passata
+deal_07,Trappista sajt 700g,Tesco,2790,Penny,2190,600,cheapest,490,Indicative price; 600 Ft savings worth extra walk
+deal_08,Tojás M-es 10 db,Spar,999,Aldi,749,250,fastest,0,Indicative price; zero detour on walk home
+deal_09,Görög joghurt 400g,Spar,549,Lidl,379,170,optimal,180,Indicative price; high-protein afternoon snack
+deal_10,Pörkölt szemes kávé 250g,Tesco,1890,Penny,1390,500,cheapest,520,Indicative price; beats 900 Ft café coffees
+deal_11,Teljes kiőrlésű toast kenyér 500g,Spar,699,Aldi,479,220,fastest,50,Indicative price; quick stop before 18:00
+deal_12,Paradicsom passata 500g,Tesco,589,Lidl,389,200,optimal,180,Indicative price; pantry staple deal

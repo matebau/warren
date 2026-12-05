@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+credentials.json
+token.json
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+*.ics
+ics_exports/

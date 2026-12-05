@@ -1,0 +1,201 @@
+================================================================================
+  WARREN UI TUTORIAL #2 - HOW TO INTEGRATE TEAMMATE .PY FILES
+  (For Attila & Future Merge Agents)
+================================================================================
+
+When teammates (M, L, ZS) hand you their Python modules — even if they were
+vibe-coded quickly with different function names, dict keys, or file formats —
+you NEVER rewrite Warren's Flet UI screens!
+
+Instead, you wrap each teammate module inside a thin adapter file in:
+
+    Attila/user_interface/adapters/
+      - receipts_adapter.py   (Receipt OCR / eNyugta -> SpendingEntry)
+      - health_adapter.py     (Health Connect / Apple Health -> DailyHealthMetrics)
+      - deals_adapter.py      (Arfigyelo JSON fetcher -> DealRecommendation)
+      - events_adapter.py     (Public Events scraper -> PublicEvent)
+
+Each adapter:
+  1. Calls the teammate's `.py` function/class.
+  2. Translates their raw dicts/objects into Warren's exact shared dataclasses
+     from `Attila/shared/models.py`.
+  3. Wraps the call in `try ... except Exception:` and automatically falls back
+     to `Attila/user_interface/mock_sheets/*.csv` if the teammate's script
+     raises an error, returns empty data, or lacks hardware/network access!
+
+
+--------------------------------------------------------------------------------
+PART 1: EXACT DATACLASS CONTRACTS (`Attila/shared/models.py`)
+--------------------------------------------------------------------------------
+
+Your adapters MUST return lists of these exact dataclasses (already defined in
+`Attila/shared/models.py` and typed in `Attila/shared/protocols.py`):
+
+1. `ReceiptProvider` (`adapters/receipts_adapter.py`)
+   Method: `fetch_spending(self, start: date, end: date) -> list[SpendingEntry]`
+   Dataclass `SpendingEntry`:
+     - `id: str`            (e.g. `"sp_001"` or OCR receipt ID)
+     - `timestamp: datetime` (timezone-aware `Europe/Budapest` `+01:00`)
+     - `merchant: str`      (e.g. `"Aldi"`, `"Wolt"`, `"Spar ToGo"`)
+     - `category: str`      (`"groceries" | "treats" | "delivery" | "coffee" | "transport" | "other"`)
+     - `amount_huf: int`    (whole integer HUF, e.g. `5290`)
+     - `source: str = "receipt"`  (e.g. `"ocr"`, `"enyugta"`, `"mock_csv"`)
+     - `notes: str = ""`    (optional item note / impulse tag)
+   Mock CSV mapping (`mock_sheets/spending_log.csv`):
+     `date` + `time` -> `timestamp`; `is_impulse_risk` + `note` -> `notes` (or
+     extended UI wrapper metadata).
+
+2. `HealthProvider` (`adapters/health_adapter.py`)
+   Method: `fetch_daily_metrics(self, start: date, end: date) -> list[DailyHealthMetrics]`
+   Dataclass `DailyHealthMetrics`:
+     - `date: date`
+     - `sleep_hours: float = 0.0`       (e.g. `7.5`)
+     - `steps: int = 0`                 (e.g. `8420`)
+     - `stress_level: Optional[int] = None`  (0-100 if available, else `None`)
+     - `resting_hr: Optional[int] = None`    (bpm if available, else `None`)
+     - `notes: str = ""`                (can carry `active_minutes` / `workout_count` summary)
+   Mock CSV mapping (`mock_sheets/health_daily.csv`):
+     `date` -> `date`, `sleep_hours` -> `sleep_hours`, `steps` -> `steps`,
+     `active_minutes` + `workout_count` + `source` -> `notes` / UI helper.
+
+3. `DealsProvider` (`adapters/deals_adapter.py`)
+   Method: `fetch_deals(self, categories: Optional[Sequence[str]] = None) -> list[DealRecommendation]`
+   Dataclass `DealRecommendation`:
+     - `id: str`                              (e.g. `"deal_01"`)
+     - `store: str`                           (best store, e.g. `"Lidl"`)
+     - `item_name: str`                       (e.g. `"Milka tejcsokoládé 100g"`)
+     - `price_huf: int`                       (best indicative price, e.g. `449`)
+     - `original_price_huf: Optional[int] = None`  (usual store price, e.g. `699`)
+     - `discount_pct: Optional[float] = None` (e.g. `35.8`)
+     - `valid_until: Optional[date] = None`
+     - `url: str = ""`                        (leave blank or text link; NEVER image URL!)
+   CRITICAL RULE (`docs/IDEA.md` §XIV.2):
+     NEVER store or display scraped Árfigyelő product images or retailer logos!
+     Text and indicative prices ONLY.
+   Mock CSV mapping (`mock_sheets/deals_list.csv`):
+     `best_store` -> `store`, `best_price_huf` -> `price_huf`,
+     `usual_price_huf` -> `original_price_huf`, derived `discount_pct`.
+     (Route extras `usual_store`, `savings_huf`, `route_option`, `extra_walk_m`,
+     `note` can be exposed on an adapter helper or view-model without breaking
+     `DealRecommendation`.)
+
+4. `EventsProvider` (`adapters/events_adapter.py`)
+   Method: `fetch_public_events(self, start: datetime, end: datetime, free_only: bool = False) -> list[PublicEvent]`
+   Dataclass `PublicEvent`:
+     - `id: str`            (e.g. `"evt_07"`)
+     - `title: str`         (e.g. `"ELTE Physics Coding & Free Pizza Meetup"`)
+     - `start: datetime`    (timezone-aware `Europe/Budapest`)
+     - `end: datetime`      (timezone-aware `Europe/Budapest`)
+     - `location: str`      (e.g. `"ELTE Északi Tömb, Fizika Klub"`)
+     - `is_free: bool = True`
+     - `price_huf: int = 0`
+     - `category: str = "community"`
+     - `url: str = ""`
+   Mock CSV mapping (`mock_sheets/public_events.csv`):
+     `date` + `start_time` -> `start`, `date` + `end_time` -> `end`,
+     `cost_huf` -> `price_huf` and `is_free = (cost_huf == 0)`.
+
+
+--------------------------------------------------------------------------------
+PART 2: STEP-BY-STEP INTEGRATION WORKFLOW (ZERO UI EDITS!)
+--------------------------------------------------------------------------------
+
+STEP 1: Drop the teammate's `.py` file(s) in a clean subfolder or module
+  Example:
+    - `teammate_receipt_ocr.py`  (or `receipt_ocr/scanner.py`)
+    - `teammate_health_sync.py`  (Android Health Connect bridge)
+    - `teammate_arfigyelo.py`    (GVH JSON API client)
+    - `teammate_events.py`       (Budapest public events scraper)
+
+  Never paste teammate code directly into `ui/views/*.py`!
+
+STEP 2: Inspect what their function returns (often a raw `dict` or custom object)
+  For example, suppose a teammate wrote `parse_receipt_image(path)` that returns:
+    `{"shop": "LIDL HU", "total": 4890, "dt": "2026-12-05 12:15", "tag": "groceries"}`
+
+STEP 3: Wrap it in ~15 lines inside the matching adapter + keep CSV fallback
+  Here is a complete copy-paste pattern (`receipts_adapter.py` example):
+
+```python
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+from Attila.shared.models import SpendingEntry
+
+BUDAPEST_TZ = ZoneInfo("Europe/Budapest")  # or Attila.calendar_integration.tz_utils
+
+class TeammateReceiptsAdapter:
+    """Wraps teammate OCR script with automatic mock_sheets CSV fallback."""
+
+    def __init__(self, fallback_provider, ocr_module=None) -> None:
+        self._fallback = fallback_provider
+        self._ocr = ocr_module
+
+    def fetch_spending(self, start: date, end: date) -> list[SpendingEntry]:
+        try:
+            if self._ocr is None:
+                raise RuntimeError("Teammate OCR module not wired yet")
+            raw_rows = self._ocr.get_recent_receipts()  # teammate function
+            entries = [
+                SpendingEntry(
+                    id=str(r.get("id", f"ocr_{i}")),
+                    timestamp=datetime.fromisoformat(r["dt"]).replace(tzinfo=BUDAPEST_TZ),
+                    merchant=str(r["shop"]).strip(),
+                    category=str(r.get("tag", "other")),
+                    amount_huf=int(r["total"]),
+                    source="ocr",
+                    notes=str(r.get("note", "")),
+                )
+                for i, r in enumerate(raw_rows)
+            ]
+            return [e for e in entries if start <= e.timestamp.date() <= end]
+        except Exception as exc:
+            # Never crash the Flet app if a teammate module fails or is offline!
+            print(f"[ReceiptsAdapter] Falling back to mock CSV ({exc})")
+            return self._fallback.fetch_spending(start, end)
+```
+
+Notice how clean that is:
+  - The Flet UI only calls `receipt_provider.fetch_spending(start, end)`.
+  - If the teammate's script throws `ImportError`, `KeyError`, `ConnectionError`,
+    or `TimeoutError`, Warren prints a warning and seamlessly serves the
+    matching `mock_sheets/*.csv` data!
+  - Same exact 15-line pattern works for `health_adapter.py`, `deals_adapter.py`,
+    and `events_adapter.py`.
+
+STEP 4: Wire the adapter in `AppContext` (one line!)
+  In the UI dependency container (`AppContext`), swap `CsvReceiptsProvider(...)`
+  for `TeammateReceiptsAdapter(fallback_provider=CsvReceiptsProvider(...), ocr_module=...)`.
+  Zero changes to any Flet `View`, `Card`, `Chart`, or `NavigationBar`.
+
+
+--------------------------------------------------------------------------------
+PART 3: MANDATORY PRE-MERGE CHECKLIST (FOR ATTILA & FUTURE AGENTS)
+--------------------------------------------------------------------------------
+
+Before marking a teammate integration "done" or exporting to `main`:
+
+  [ ] 1. Run all offline tests within the 300-second hard runtime limit:
+         C:\Users\atiba\AppData\Local\Python\bin\python.exe -m unittest discover -s Attila/tests -v
+         (Confirm 100% pass, no skipped or relaxed assertions.)
+
+  [ ] 2. Test BOTH failure & happy paths:
+         - What happens if the teammate script raises an exception / returns `[]`?
+           Confirm the adapter falls back cleanly to `mock_sheets/*.csv` and the
+           Flet UI still renders!
+
+  [ ] 3. Secret scan (CRITICAL):
+         Search for `AIza`, `sk-`, `token`, `credentials.json`, `.env`, or
+         personal OAuth files. Make sure NO secrets are hardcoded or staged.
+
+  [ ] 4. Árfigyelő compliance (`docs/IDEA.md`):
+         Confirm `deals_adapter.py` and the UI show TEXT & INDICATIVE PRICES
+         ONLY — zero scraped product images or store logos.
+
+  [ ] 5. Workspace & state hygiene:
+         - Confirm all edits stayed inside `Attila/` (until explicit export).
+         - Update `Attila/PROJECT_STATE.md` with timestamp, new adapter status,
+           and exact verified test results.
+         - When pushing to git later, follow repo `AGENTS.md`: add `Team-Member: A`
+           trailers and a `docs/changes/YYYY-MM-DD-a-<slug>.md` entry.
+
+================================================================================

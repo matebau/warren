@@ -1,0 +1,258 @@
+================================================================================
+  WARREN UI TUTORIAL #1 - HOW TO PLUG IN A LIVE AI COACH AGENT
+  (For Attila & Future Merge Agents)
+================================================================================
+
+Welcome! Warren's Flet UI works 100% offline out of the box using a rule-based
+MockCoachProvider (no API key or internet required). When you are ready to
+upgrade Warren's "Coach" / "Ask Warren" chat & habit nudges to a real LLM
+(such as Google Gemini), you ONLY touch one small adapter file:
+
+    Attila/user_interface/adapters/coach_adapter.py
+
+Zero Flet UI view files need to be rewritten!
+
+
+--------------------------------------------------------------------------------
+PART 1: HOW THE CoachProvider ADAPTER ARCHITECTURE WORKS
+--------------------------------------------------------------------------------
+
+Think of CoachProvider like a wall socket in a physics lab: the Flet UI
+(the oscilloscope) only cares about the plug shape, not whether power comes
+from a battery (MockCoachProvider) or the wall grid (LiveAICoachProvider).
+
+In `Attila/user_interface/adapters/coach_adapter.py`, the UI calls a tiny
+interface (Protocol / base class) with two methods:
+
+  1. `generate_daily_nudge(context: CoachContext) -> str`
+     Returns a short 1-2 sentence habit nudge for the Home / Insights card.
+
+  2. `reply(user_message: str, context: CoachContext) -> str`
+     Answers Attila's question in the Coach chat drawer using today's compact
+     schedule + health + spending snapshot.
+
+Notice the design rule:
+  * The Flet UI NEVER imports `google.genai`, `openai`, or reads `GEMINI_API_KEY`.
+  * The Flet UI NEVER passes raw 60-day JSON/CSV tables to the coach.
+  * Instead, Warren builds a tiny `CoachContext` summary object and passes it to
+    whichever `CoachProvider` is active (Mock vs. Live AI).
+
+
+--------------------------------------------------------------------------------
+PART 2: STEP-BY-STEP SETUP FOR GOOGLE GEMINI API (`google-genai`)
+--------------------------------------------------------------------------------
+
+Estimated time: ~5 minutes. Free tier available in Google AI Studio.
+
+STEP 1: Get a free Gemini API key
+  1. Open https://aistudio.google.com/apikey in your browser.
+  2. Sign in with your Google account and click "Create API key".
+  3. Copy the key (it starts with `AIza...`). Keep it secret!
+
+STEP 2: Install the official Python SDK + `.env` loader
+  Open Windows PowerShell in `c:\Users\atiba\Desktop\Hackaton\warren` and run:
+
+    C:\Users\atiba\AppData\Local\Python\bin\python.exe -m pip install google-genai python-dotenv
+
+STEP 3: Store your API key safely in `.env` (NEVER commit secrets!)
+  1. Create a file named `.env` inside `Attila/user_interface/` (or repo root):
+     Path: `c:\Users\atiba\Desktop\Hackaton\warren\Attila\user_interface\.env`
+  2. Put ONE line inside it:
+
+     GEMINI_API_KEY=AIza_PASTE_YOUR_REAL_KEY_HERE
+
+  3. Verify `.gitignore` ignores `.env` BEFORE running `git status` or `git add`:
+     Check `Attila/.gitignore` or `.gitignore` contains `.env` and `*.env`.
+     NEVER paste `AIza...` into `.py`, `.md`, `.txt`, or `.csv` files!
+     If you ever accidentally commit a key, revoke it immediately in AI Studio.
+
+
+--------------------------------------------------------------------------------
+PART 3: THE COMPACT CONTEXT-PACKING STRATEGY (WHY WE DON'T DUMP RAW DATA)
+--------------------------------------------------------------------------------
+
+CRITICAL RULE FOR ATTILA AND ALL FUTURE MERGE AGENTS:
+  NEVER dump the raw 60-day `google_events.json` (158 events) or all 101 rows
+  of `spending_log.csv` into an LLM prompt!
+
+Why?
+  * Raw 60-day JSON + CSVs would burn ~15,000-25,000 input tokens PER MESSAGE.
+  * That wastes money, hits rate limits fast, and makes replies slow (5-10s) and
+    noisy.
+
+Instead, Warren uses COMPACT CONTEXT PACKING (~750 input tokens + ~200 output
+tokens = ~1,000 tokens per turn):
+  * 100 test turns = ~100,000 tokens total -> fits comfortably in the Gemini
+    free tier or costs only a couple of pennies on paid tiers!
+  * Responses arrive in ~0.8-1.5 seconds.
+
+What goes inside the ~750-token packed context?
+  Pre-aggregate the data in Python BEFORE calling the LLM:
+
+  ```json
+  {
+    "today": "2026-12-14",
+    "phase": "exam_period",
+    "stress_score": 82,
+    "stress_level": "critical",
+    "busy_hours_today": 10.0,
+    "next_free_slots": ["12:00-13:30 (90m)", "21:00-22:00 (60m)"],
+    "last_7d_health": {
+      "avg_steps": 3340,
+      "avg_sleep_h": 5.8,
+      "workouts": 0
+    },
+    "last_7d_spending": {
+      "total_huf": 46200,
+      "impulse_count": 11,
+      "impulse_huf": 39100,
+      "top_impulse_triggers": ["Wolt/Foodora after 20:30", "Spar ToGo snacks"]
+    },
+    "top_3_deals": [
+      "Milka 100g: Lidl 449 Ft vs Spar ToGo 699 Ft (save 250 Ft, +180m)",
+      "Csirkemell 1kg: Lidl 1890 Ft vs Spar 2490 Ft (save 600 Ft, +220m)",
+      "Mizo tej 1L: Aldi 389 Ft vs Spar 549 Ft (save 160 Ft, +0m)"
+    ],
+    "upcoming_free_events": [
+      "2026-12-19 15:00-18:00 Post-Exam Board Game Night (Free cocoa & games)"
+    ]
+  }
+  ```
+
+Look at that JSON: ~220 words (~300 tokens) + ~200 tokens system instructions +
+~150 tokens recent chat history = ~650-750 input tokens total, yet the AI knows
+EVERYTHING important about Attila's week!
+
+IMPORTANT COMPLIANCE CHECK (`docs/IDEA.md`):
+  * Remind the model in the system prompt that grocery prices are indicative
+    Árfigyelő figures and never invent image URLs or fake store logos.
+  * Keep output capped (`max_output_tokens=240`) so the coach stays punchy,
+    friendly, and practical inside a mobile-sized Flet card.
+
+
+--------------------------------------------------------------------------------
+PART 4: COPY-PASTE TEMPLATE FOR `LiveAICoachProvider`
+--------------------------------------------------------------------------------
+
+Paste this into `Attila/user_interface/adapters/coach_adapter.py` (keeping your
+existing `MockCoachProvider` as the automatic fallback if offline, no API key,
+or API timeout):
+
+```python
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import asdict, dataclass
+from typing import Protocol
+
+
+@dataclass
+class CoachContext:
+    """Compact ~300-token snapshot built from Calendar, Health, Spending, Deals."""
+    today_iso: str
+    phase: str
+    stress_score: int
+    stress_level: str
+    busy_hours_today: float
+    free_slots_today: list[str]
+    avg_steps_7d: int
+    avg_sleep_7d: float
+    total_spend_7d_huf: int
+    impulse_spend_7d_huf: int
+    impulse_count_7d: int
+    top_deals: list[str]        # max 3 strings
+    upcoming_events: list[str]  # max 2 strings
+
+
+class CoachProvider(Protocol):
+    def generate_daily_nudge(self, ctx: CoachContext) -> str: ...
+    def reply(self, user_message: str, ctx: CoachContext) -> str: ...
+
+
+SYSTEM_PROMPT = (
+    "You are Warren, a concise, supportive student finance & habit coach in "
+    "Budapest. Link spending patterns (HUF) to schedule stress, sleep, and "
+    "steps. Suggest practical, low-cost swaps (e.g. Aldi/Lidl indicative deals "
+    "or free campus events). Keep replies under 90 words. Do not fabricate data."
+)
+
+
+class LiveAICoachProvider:
+    """Google Gemini coach with safe fallback to MockCoachProvider."""
+
+    def __init__(
+        self,
+        fallback: CoachProvider,
+        model: str = "gemini-2.5-flash",
+    ) -> None:
+        self._fallback = fallback
+        self._model = model
+        self._client = None
+
+        try:
+            from dotenv import load_dotenv
+            load_dotenv()
+        except ImportError:
+            pass
+
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        if api_key:
+            try:
+                from google import genai
+                self._client = genai.Client(api_key=api_key)
+            except Exception:
+                self._client = None
+
+    def _call_gemini(self, prompt: str) -> str | None:
+        if self._client is None:
+            return None
+        try:
+            from google.genai import types
+            resp = self._client.models.generate_content(
+                model=self._model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_PROMPT,
+                    max_output_tokens=220,
+                    temperature=0.4,
+                ),
+            )
+            text = (resp.text or "").strip()
+            return text or None
+        except Exception:
+            return None
+
+    def generate_daily_nudge(self, ctx: CoachContext) -> str:
+        packed = json.dumps(asdict(ctx), ensure_ascii=False)
+        prompt = (
+            f"Context: {packed}\n\n"
+            "Write ONE short, encouraging 2-sentence daily habit nudge linking "
+            "today's stress/steps to spending."
+        )
+        return self._call_gemini(prompt) or self._fallback.generate_daily_nudge(ctx)
+
+    def reply(self, user_message: str, ctx: CoachContext) -> str:
+        packed = json.dumps(asdict(ctx), ensure_ascii=False)
+        # Keep user message trimmed so prompts stay ~750 tokens total
+        trimmed_msg = user_message.strip()[:500]
+        prompt = f"Context: {packed}\n\nUser question: {trimmed_msg}"
+        return self._call_gemini(prompt) or self._fallback.reply(user_message, ctx)
+```
+
+
+--------------------------------------------------------------------------------
+PART 5: SWITCHING BETWEEN MOCK AND LIVE AI IN THE APP
+--------------------------------------------------------------------------------
+
+1. When `GEMINI_API_KEY` is NOT set (e.g., offline hackathon test, CI, or
+   `unittest`), `LiveAICoachProvider` automatically falls back to
+   `MockCoachProvider` without throwing any exception.
+2. When `GEMINI_API_KEY` IS set in `.env`, Warren uses Gemini automatically
+   when Live AI mode is toggled on in Settings / AppContext.
+3. Always test BOTH modes before a live demo:
+   - Offline mode (no network / no key): verify 0 crashes.
+   - Live AI mode (with `.env` key): ask "Why did I spend so much this week?"
+     and verify it cites your actual stress phase, steps, and HUF numbers!
+
+================================================================================

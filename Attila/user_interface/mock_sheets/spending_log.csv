@@ -1,0 +1,102 @@
+id,date,time,merchant,category,amount_huf,is_impulse_risk,note
+sp_001,2026-11-01,16:10,Lidl,groceries,6480,false,"Heti alapbevásárlás (csirke, zöldség, zab)"
+sp_002,2026-11-02,08:15,BKK,transport,3450,false,Budapest bérlet
+sp_003,2026-11-02,12:15,Corner Café,coffee,890,false,Ebéd utáni kávé hétfőn
+sp_004,2026-11-03,10:15,Corner Café,coffee,850,false,Reggeli eszpresszó indulás előtt
+sp_005,2026-11-04,12:30,Spar ToGo,groceries,1390,false,Kész saláta + víz két program között
+sp_006,2026-11-04,17:20,Aldi,groceries,5120,false,"Tervezett bevásárlás (tej, tojás, kenyér)"
+sp_007,2026-11-05,13:15,Spar ToGo,coffee,880,false,Kávé ebédszünetben
+sp_008,2026-11-06,11:10,Corner Café,coffee,920,false,Kávé pénteki szünetben
+sp_009,2026-11-07,14:20,Spar,other,1850,false,Baráti társasjáték snack (tervezett)
+sp_010,2026-11-08,15:40,Tesco,groceries,7890,false,Hétvégi nagybevásárlás
+sp_011,2026-11-09,12:20,Spar ToGo,coffee,890,false,Cappuccino ebéd után
+sp_012,2026-11-09,16:40,Aldi,groceries,2490,false,Gyümölcs + joghurt pótlás
+sp_013,2026-11-10,17:45,dm,other,3290,false,"Tusfürdő, fogkrém, alapvető pipere"
+sp_014,2026-11-11,12:20,Corner Café,coffee,910,false,Eszpresszó szerda délben
+sp_015,2026-11-11,18:15,Lidl,groceries,5450,false,"Köztes bevásárlás (gyümölcs, tészta)"
+sp_016,2026-11-12,13:15,Corner Café,coffee,950,false,Kávé délutáni blokk előtt
+sp_017,2026-11-13,12:45,Spar,groceries,4590,false,Pénteki bevásárlás
+sp_018,2026-11-14,11:30,Aldi,groceries,6840,false,Heti főzéshez alapanyagok
+sp_019,2026-11-14,14:15,Spar ToGo,coffee,950,false,Séta előtti cappuccino
+sp_020,2026-11-15,16:10,Tesco,groceries,6950,false,Vasárnapi bevásárlás
+sp_021,2026-11-16,08:30,BKK,transport,450,false,Vonaljegy vendégnek / extra út
+sp_022,2026-11-16,12:15,Corner Café,coffee,890,false,Délutáni kávé
+sp_023,2026-11-17,13:30,Corner Café,coffee,890,false,Eszpresszó délutáni szünetben
+sp_024,2026-11-18,12:25,dm,other,1690,false,Kézfertőtlenítő + papírzsebkendő
+sp_025,2026-11-18,17:05,Spar,groceries,4790,false,Gyors tervezett bevásárlás
+sp_026,2026-11-19,10:40,Spar ToGo,coffee,940,false,Kávé délelőtti megbeszélés előtt
+sp_027,2026-11-20,13:15,Spar ToGo,coffee,920,false,Péntek délutáni kávé
+sp_028,2026-11-21,11:45,Lidl,groceries,7320,false,Hétvégi főzés + reggeli
+sp_029,2026-11-22,13:45,Aldi,groceries,5740,false,Hét eleji főzéshez bevásárlás
+sp_030,2026-11-23,12:15,Corner Café,coffee,930,false,Kávé hétfői megbeszélés után
+sp_031,2026-11-23,16:45,Corner Café,treats,1590,true,Stressz-nasi: csoki + kakaó hosszú nap után
+sp_032,2026-11-24,13:25,Spar ToGo,treats,1890,true,Milka chocolate & energy drink sűrű nap után
+sp_033,2026-11-24,20:25,Wolt,delivery,5290,true,Késő esti gyros tál hosszú nap után (fáradt főzéshez)
+sp_034,2026-11-25,12:15,Spar,groceries,4650,false,Gyors bevásárlás két program között
+sp_035,2026-11-25,17:20,Corner Café,treats,1650,true,Energiaital + pogácsa esti teendők előtt
+sp_036,2026-11-25,20:45,Foodora,delivery,4890,true,Esti pizza rendelés projekt sprint után
+sp_037,2026-11-26,13:10,Spar ToGo,treats,2150,true,Milka chocolate & energy drink + szendvics
+sp_038,2026-11-26,20:20,Wolt,delivery,5640,true,Késő esti burger rendelés határidő előtti hajtásban
+sp_039,2026-11-27,11:15,Corner Café,treats,1490,true,Kávé + csoki határidős délelőtt után
+sp_040,2026-11-27,18:35,Foodora,delivery,4650,true,Péntek esti thai tészta hosszú hét után
+sp_041,2026-11-28,12:00,Lidl,groceries,6150,false,Hétvégi feltöltés
+sp_042,2026-11-28,15:30,Spar ToGo,coffee,960,false,Délutáni kávé társasjáték előtt
+sp_043,2026-11-29,14:30,Lidl,groceries,6280,false,Heti bevásárlás sűrű hétvégén
+sp_044,2026-11-30,17:15,Spar ToGo,treats,1780,true,Sós ropogtatnivaló + kóla esti műszakhoz
+sp_045,2026-12-01,13:20,Corner Café,coffee,910,false,Kávé két program között
+sp_046,2026-12-01,20:05,Wolt,delivery,4950,true,Esti burrito rendelés hosszú nap után
+sp_047,2026-12-02,08:10,BKK,transport,3450,false,Decemberi Budapest bérlet
+sp_048,2026-12-02,16:30,Aldi,groceries,5390,false,Tervezett bevásárlás
+sp_049,2026-12-03,13:15,Corner Café,coffee,1150,false,Dupla eszpresszó délutáni műszak előtt
+sp_050,2026-12-03,19:45,Foodora,delivery,4420,true,Gyors vacsorarendelés csütörtök este
+sp_051,2026-12-04,11:10,Corner Café,coffee,920,false,Reggeli kávé szünetben
+sp_052,2026-12-04,17:15,Spar,groceries,2890,false,Gyors alapanyag pótlás hétvégére
+sp_053,2026-12-05,12:15,Tesco,groceries,5490,false,Szombati bevásárlás
+sp_054,2026-12-06,11:45,Corner Café,coffee,940,false,Vasárnap délelőtti kávé
+sp_055,2026-12-06,14:45,Spar,groceries,4820,false,Alapvető reggeli és gyümölcs
+sp_056,2026-12-07,12:20,Corner Café,treats,1790,true,Milka chocolate & energy drink sűrű hétkezdéshez
+sp_057,2026-12-07,21:10,Wolt,delivery,5490,true,Késő esti ramen rendelés esti munka után
+sp_058,2026-12-08,12:15,Spar ToGo,treats,2290,true,Dupla csoki + szendvics sűrű délelőtt után
+sp_059,2026-12-08,21:15,Foodora,delivery,5850,true,21:15-ös pizza rendelés hosszú projekt sprint után
+sp_060,2026-12-09,12:50,Corner Café,treats,1690,true,Kávé + péksüti + energiaital
+sp_061,2026-12-09,21:10,Wolt,delivery,4790,true,Késő esti poke bowl rendelés
+sp_062,2026-12-10,13:20,Spar ToGo,treats,1950,true,Milka chocolate & energy drink stressznasi
+sp_063,2026-12-10,16:15,dm,other,1890,false,Magnézium pezsgőtabletta sűrű héten
+sp_064,2026-12-10,21:20,Foodora,delivery,5320,true,Késő esti kínai rendelés hosszú nap után
+sp_065,2026-12-11,11:55,Corner Café,treats,1550,true,Energiaital + brownie határidő előtt
+sp_066,2026-12-11,20:50,Wolt,delivery,6190,true,Péntek esti burger + sültkrumpli stresszlevezetés
+sp_067,2026-12-12,13:45,dm,other,2450,false,"Kézkrém, vitamin C sűrű időszakra"
+sp_068,2026-12-12,14:15,Spar ToGo,treats,2380,true,Édességcsomag hétvégi teendők mellé
+sp_069,2026-12-13,14:25,Aldi,groceries,5180,false,Gyors hétvégi bevásárlás sűrű héten
+sp_070,2026-12-13,19:40,Foodora,delivery,4980,true,Vasárnap esti gyros rendelés másnapi hajtás előtt
+sp_071,2026-12-14,12:30,Corner Café,treats,1850,true,Milka chocolate & energy drink sűrű hétfői hajtás után
+sp_072,2026-12-14,21:15,Wolt,delivery,6380,true,Késő esti meleg vacsora 21:00-s műszak után
+sp_073,2026-12-15,13:15,Spar ToGo,treats,2050,true,Kávé + csoki + ropi két fókuszblokk közt
+sp_074,2026-12-15,21:10,Foodora,delivery,5150,true,Késő esti tészta rendelés
+sp_075,2026-12-16,13:25,Corner Café,treats,1620,true,Energiaital + szendvics
+sp_076,2026-12-16,21:15,Wolt,delivery,5940,true,Késő esti pizza határidős hajrá előestéjén
+sp_077,2026-12-17,12:10,Spar ToGo,treats,2400,true,Milka chocolate & energy drink + kóla csúcsstressz napon
+sp_078,2026-12-17,21:20,Foodora,delivery,6290,true,Késő esti grillcsirke rendelés sűrű munkanap után
+sp_079,2026-12-18,13:30,Corner Café,treats,1480,true,Kávé + süti utolsó hajrában
+sp_080,2026-12-18,20:05,Wolt,delivery,4580,true,Esti vacsorarendelés határidő előtt
+sp_081,2026-12-19,14:20,Corner Café,coffee,990,false,Nyugodt délutáni kávé sűrű időszak végén
+sp_082,2026-12-19,18:15,Spar,groceries,3980,false,Hajtás végi hűtőfeltöltés
+sp_083,2026-12-20,15:10,Lidl,groceries,7450,false,Tervezett nagybevásárlás otthoni főzéshez
+sp_084,2026-12-20,18:00,Spar,other,2100,false,Közös ünnepi vacsora hozzájárulás
+sp_085,2026-12-21,12:40,Spar,coffee,950,false,Kávé séta közben
+sp_086,2026-12-21,14:20,BKK,transport,900,false,Két vonaljegy belvárosi sétához
+sp_087,2026-12-22,11:50,Spar ToGo,other,1150,false,Ásványvíz + banán közösségi futás előtt
+sp_088,2026-12-22,16:15,Aldi,groceries,5890,false,"Friss zöldség, gyümölcs futás után"
+sp_089,2026-12-23,11:20,dm,other,4190,false,Karácsonyi apróságok
+sp_090,2026-12-23,17:15,Corner Café,other,1500,false,Baráti forralt alma / süti
+sp_091,2026-12-24,10:20,Tesco,groceries,8250,false,Ünnepi tervezett bevásárlás
+sp_092,2026-12-25,13:30,Spar,other,2450,false,Ünnepi desszert családi látogatásra
+sp_093,2026-12-26,15:30,Corner Café,coffee,1100,false,Forró tea / kávé barátokkal
+sp_094,2026-12-27,14:15,Lidl,groceries,6120,false,Hétvégi alapbevásárlás
+sp_095,2026-12-27,16:40,Spar ToGo,coffee,960,false,Délutáni kávé séta közben
+sp_096,2026-12-28,12:30,Aldi,groceries,4350,false,Zöldség és reggeli két ünnep között
+sp_097,2026-12-28,17:30,Spar,other,1950,false,Közös mozi / társasjáték harapnivaló
+sp_098,2026-12-29,16:10,Spar ToGo,coffee,980,false,Kávé program előtt
+sp_099,2026-12-29,17:20,Spar ToGo,other,1490,false,Meleg tea korcsolyázás után
+sp_100,2026-12-30,11:30,Aldi,groceries,6640,false,Év végi tervezett bevásárlás
+sp_101,2026-12-30,15:10,Corner Café,coffee,990,false,Évzáró kávé év végi összegzéshez

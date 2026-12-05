@@ -1,0 +1,12 @@
+# Never commit Google OAuth credentials, tokens, local SQLite DBs, ICS exports, or secrets
+credentials.json
+token.json
+*.db
+*.sqlite
+*.sqlite*
+__pycache__/
+*.py[cod]
+.env
+.env*
+*.ics
+ics_exports/

@@ -1,0 +1,11 @@
+id,date,start_time,end_time,title,location,cost_huf,perk,category
+evt_01,2026-11-04,17:30,19:30,Budapest Community Film Club + Popcorn,"Lágymányosi Közösségi Tér, XI. kerület",0,Free popcorn & tea,social
+evt_02,2026-11-07,15:00,17:30,Budapest Museum Open Afternoon,Magyar Nemzeti Múzeum,0,Free entry weekend,culture
+evt_03,2026-11-14,16:00,18:30,Kopaszi-gát Sunset Walk & Hot Tea,"Kopaszi-gát, XI. kerület",0,Free community walk,outdoor
+evt_04,2026-11-20,18:00,20:00,Budapest Language Exchange + Snacks,Gólya Közösségi Ház,0,Free tea & pogácsa,social
+evt_05,2026-11-28,18:00,20:30,Budapest Társasjáték Est,"Játszóház Közösségi Tér, IX. kerület",0,Free snacks & board games,community
+evt_06,2026-12-04,14:00,16:00,AI & Personal Finance Open Demo + Free Snacks,"Impact Hub Budapest, Ferenciek tere",0,Free sandwiches & snacks,tech
+evt_07,2026-12-05,14:00,16:30,Budapest Tech & Free Pizza Meetup,"Közösségi Klub, XI. kerület",0,Free pizza & drinks,tech
+evt_08,2026-12-19,15:00,18:00,Weekend Board Game Night (Free),"Fővárosi Közösségi Klub, VIII. kerület",0,Free hot cocoa & games,community
+evt_09,2026-12-22,14:00,15:30,Margitsziget Community Run (Free),Margitsziget Atlétikai Centrum,0,Free 5km guided social run,sport
+evt_10,2026-12-29,15:00,17:00,Városliget Community Ice Skating Meetup,Városligeti Műjégpálya,1500,Discounted group/student ticket,sport

@@ -1,4 +1,5 @@
-# AGENTS.md: read this first
+ # AGENTS.md: read this first
+ # AGENTS.md: read this first
 
 These are the instructions for any AI agent (Claude Code, Codex, Cursor and others) working in this repo. Humans are welcome to read them too.
 
@@ -8,7 +9,7 @@ These are the instructions for any AI agent (Claude Code, Codex, Cursor and othe
 | Initials | Member |
 |---|---|
 | M  | M (repo owner, GitHub `matebau`) |
-| A  | A |
+| A  | A (GitHub `atibau2003-prog`) |
 | L  | L |
 | ZS | ZS (GitHub `hasi716`) |
 

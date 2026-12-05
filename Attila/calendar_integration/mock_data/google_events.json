@@ -1,0 +1,2569 @@
+{
+  "description": "Synthetic 60-day Google Calendar API v3 mock payload (2026-11-01 to 2026-12-30, Europe/Budapest +01:00) for a Hungarian physics student across 4 behavioral phases: Normal Semester, ZH Crunch, Exam Period, and Post-Exam Recovery.",
+  "calendars": {
+    "primary": {
+      "kind": "calendar#events",
+      "summary": "Attila - Személyes & Munka",
+      "timeZone": "Europe/Budapest",
+      "items": [
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261101_family_01",
+          "status": "confirmed",
+          "summary": "Családi ebéd",
+          "description": "Vasárnapi közös ebéd és pihenés",
+          "location": "Budapest",
+          "start": {
+            "dateTime": "2026-11-01T12:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-01T14:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261102_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Mérési adatok elemzése és heti szinkron",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-11-02T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-02T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261102_gym_02",
+          "status": "confirmed",
+          "summary": "Konditerem - Erősítés",
+          "description": "Hétindító felsőtest edzés",
+          "location": "ELTE BEAC Edzőterem",
+          "start": {
+            "dateTime": "2026-11-02T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-02T19:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261103_run_01",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Margitsziget",
+          "description": "Könnyű 6 km esti futás",
+          "location": "Margitsziget futókör",
+          "start": {
+            "dateTime": "2026-11-03T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-03T18:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261104_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Adatfeldolgozás",
+          "description": "Spektroszkópiai adatsor tisztítása és grafikonok",
+          "location": "Home Office",
+          "start": {
+            "dateTime": "2026-11-04T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-04T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261105_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Szimulációs szkriptek tesztelése",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-11-05T14:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-05T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261105_gym_02",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Kopaszi-gát",
+          "description": "5 km tempófutás",
+          "location": "Kopaszi-gát",
+          "start": {
+            "dateTime": "2026-11-05T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-05T19:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261106_consult_01",
+          "status": "confirmed",
+          "summary": "Konzultáció - Laborjegyzőkönyv",
+          "description": "Hibaszámítás és grafikonok ellenőrzése",
+          "location": "Online / Teams",
+          "start": {
+            "dateTime": "2026-11-06T11:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-06T12:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261106_run_02",
+          "status": "confirmed",
+          "summary": "Konditerem - Nyújtás és core",
+          "description": "Péntek délutáni levezetés",
+          "location": "ELTE BEAC Edzőterem",
+          "start": {
+            "dateTime": "2026-11-06T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-06T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261107_run_01",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Városliget",
+          "description": "Hétvégi hosszabb futás és nyújtás",
+          "location": "Városliget",
+          "start": {
+            "dateTime": "2026-11-07T09:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-07T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261108_family_01",
+          "status": "confirmed",
+          "summary": "Családi ebéd",
+          "description": "Vasárnapi közös ebéd és pihenés",
+          "location": "Budapest",
+          "start": {
+            "dateTime": "2026-11-08T12:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-08T14:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261109_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Mérési adatok elemzése és heti szinkron",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-11-09T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-09T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261110_run_01",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Margitsziget",
+          "description": "Könnyű 6 km esti futás",
+          "location": "Margitsziget futókör",
+          "start": {
+            "dateTime": "2026-11-10T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-10T18:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261111_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Adatfeldolgozás",
+          "description": "Spektroszkópiai adatsor tisztítása és grafikonok",
+          "location": "Home Office",
+          "start": {
+            "dateTime": "2026-11-11T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-11T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261111_social_02",
+          "status": "confirmed",
+          "summary": "Vacsora barátokkal",
+          "description": "Közös főzés az évfolyamtársakkal",
+          "location": "Budapest XI. kerület",
+          "start": {
+            "dateTime": "2026-11-11T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-11T19:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261112_consult_01",
+          "status": "confirmed",
+          "summary": "Konzultáció - Témavezetővel",
+          "description": "Féléves kutatási mérföldkövek átbeszélése",
+          "location": "Fizikai Intézet 3.42",
+          "start": {
+            "dateTime": "2026-11-12T14:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-12T15:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261112_gym_02",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Kopaszi-gát",
+          "description": "5 km tempófutás",
+          "location": "Kopaszi-gát",
+          "start": {
+            "dateTime": "2026-11-12T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-12T19:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261113_allday_01",
+          "status": "confirmed",
+          "summary": "Laborjegyzőkönyv leadási határidő",
+          "description": "Egész napos emlékeztető - optika mérés feltöltése Moodle-be",
+          "location": "Online / Moodle",
+          "start": {
+            "date": "2026-11-13"
+          },
+          "end": {
+            "date": "2026-11-14"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261113_consult_01",
+          "status": "confirmed",
+          "summary": "Konzultáció - Laborjegyzőkönyv",
+          "description": "Hibaszámítás és grafikonok ellenőrzése",
+          "location": "Online / Teams",
+          "start": {
+            "dateTime": "2026-11-13T11:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-13T12:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261113_run_02",
+          "status": "confirmed",
+          "summary": "Konditerem - Nyújtás és core",
+          "description": "Péntek délutáni levezetés",
+          "location": "ELTE BEAC Edzőterem",
+          "start": {
+            "dateTime": "2026-11-13T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-13T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261114_run_01",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Városliget",
+          "description": "Hétvégi hosszabb futás és nyújtás",
+          "location": "Városliget",
+          "start": {
+            "dateTime": "2026-11-14T09:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-14T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261114_shop_02",
+          "status": "confirmed",
+          "summary": "Heti bevásárlás",
+          "description": "Tervezett piac és szupermarket kör",
+          "location": "Fehérvári úti piac",
+          "start": {
+            "dateTime": "2026-11-14T14:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-14T15:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261115_family_01",
+          "status": "confirmed",
+          "summary": "Családi ebéd",
+          "description": "Vasárnapi közös ebéd és pihenés",
+          "location": "Budapest",
+          "start": {
+            "dateTime": "2026-11-15T12:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-15T14:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261116_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Mérési adatok elemzése és heti szinkron",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-11-16T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-16T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261116_gym_02",
+          "status": "confirmed",
+          "summary": "Konditerem - Erősítés",
+          "description": "Hétindító felsőtest edzés",
+          "location": "ELTE BEAC Edzőterem",
+          "start": {
+            "dateTime": "2026-11-16T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-16T19:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261117_run_01",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Margitsziget",
+          "description": "Könnyű 6 km esti futás",
+          "location": "Margitsziget futókör",
+          "start": {
+            "dateTime": "2026-11-17T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-17T18:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261118_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Adatfeldolgozás",
+          "description": "Spektroszkópiai adatsor tisztítása és grafikonok",
+          "location": "Home Office",
+          "start": {
+            "dateTime": "2026-11-18T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-18T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261119_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Szimulációs szkriptek tesztelése",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-11-19T14:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-19T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261119_gym_02",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Kopaszi-gát",
+          "description": "5 km tempófutás",
+          "location": "Kopaszi-gát",
+          "start": {
+            "dateTime": "2026-11-19T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-19T19:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261120_consult_01",
+          "status": "confirmed",
+          "summary": "Konzultáció - Laborjegyzőkönyv",
+          "description": "Hibaszámítás és grafikonok ellenőrzése",
+          "location": "Online / Teams",
+          "start": {
+            "dateTime": "2026-11-20T11:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-20T12:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261120_run_02",
+          "status": "confirmed",
+          "summary": "Konditerem - Nyújtás és core",
+          "description": "Péntek délutáni levezetés",
+          "location": "ELTE BEAC Edzőterem",
+          "start": {
+            "dateTime": "2026-11-20T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-20T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261121_run_01",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Városliget",
+          "description": "Hétvégi hosszabb futás és nyújtás",
+          "location": "Városliget",
+          "start": {
+            "dateTime": "2026-11-21T09:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-21T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261122_family_01",
+          "status": "confirmed",
+          "summary": "Családi ebéd",
+          "description": "Gyors vasárnapi ebéd ZH-hét előtt",
+          "location": "Budapest",
+          "start": {
+            "dateTime": "2026-11-22T12:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-22T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261122_study_02",
+          "status": "confirmed",
+          "summary": "Önálló tanulás - Kvantummechanika",
+          "description": "Hullámfüggvények és potenciálgödrök ismétlése",
+          "location": "ELTE Kari Könyvtár",
+          "start": {
+            "dateTime": "2026-11-22T14:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-22T19:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261123_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Mérési kiértékelés lezárása",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-11-23T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-23T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261123_study_02",
+          "status": "confirmed",
+          "summary": "Önálló tanulás - Kvantummechanika",
+          "description": "Mintafeladatok megoldása keddi ZH-ra",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-11-23T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-23T20:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261124_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Adatfeldolgozás",
+          "description": "Adattisztítás határidős projekthez",
+          "location": "Home Office",
+          "start": {
+            "dateTime": "2026-11-24T14:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-24T17:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261124_study_02",
+          "status": "confirmed",
+          "summary": "Feladatmegoldás - Statisztikus fizika",
+          "description": "Kanonikus eloszlás típuspéldák",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-11-24T18:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-24T20:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261125_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Kísérleti ábrák véglegesítése",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-11-25T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-25T17:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261125_study_02",
+          "status": "confirmed",
+          "summary": "Könyvtári felkészülés - Statisztikus fizika",
+          "description": "Fázisátalakulások és állapotösszeg gyakorlás",
+          "location": "ELTE Kari Könyvtár",
+          "start": {
+            "dateTime": "2026-11-25T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-25T20:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261126_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Adatfeldolgozás",
+          "description": "Féléves mérési összegzés",
+          "location": "Home Office",
+          "start": {
+            "dateTime": "2026-11-26T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-26T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261126_study_02",
+          "status": "confirmed",
+          "summary": "Önálló tanulás - Statisztikus fizika",
+          "description": "Utolsó átnézés pénteki zárthelyi előtt",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-11-26T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-26T20:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261127_consult_01",
+          "status": "confirmed",
+          "summary": "Konzultáció - Témavezetővel",
+          "description": "Kutatási jegyzőkönyv átnézése",
+          "location": "Fizikai Intézet 3.42",
+          "start": {
+            "dateTime": "2026-11-27T11:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-27T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261127_work_02",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Heti mérési adatok archiválása",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-11-27T14:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-27T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261128_run_01",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Margitsziget",
+          "description": "Stresszlevezető hétvégi futás",
+          "location": "Margitsziget futókör",
+          "start": {
+            "dateTime": "2026-11-28T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-28T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261128_study_02",
+          "status": "confirmed",
+          "summary": "Önálló tanulás - Elektrodinamika",
+          "description": "Maxwell-egyenletek jegyzet átnézése",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-11-28T15:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-28T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261129_family_01",
+          "status": "confirmed",
+          "summary": "Családi ebéd",
+          "description": "Vasárnapi ebéd",
+          "location": "Budapest",
+          "start": {
+            "dateTime": "2026-11-29T12:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-29T14:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261129_study_02",
+          "status": "confirmed",
+          "summary": "Feladatmegoldás - Elektrodinamika",
+          "description": "Hullámterjedés és határfeltételek gyakorlás",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-11-29T15:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-29T19:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261130_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Heti mérések és kódrefaktorálás",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-11-30T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-30T17:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261130_study_02",
+          "status": "confirmed",
+          "summary": "Önálló tanulás - Elektrodinamika",
+          "description": "Csütörtöki ZH mintafeladatok",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-11-30T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-30T19:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261201_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Mérési adatok elemzése és Python szkriptek futtatása",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-12-01T14:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-01T18:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261201_consult_02",
+          "status": "confirmed",
+          "summary": "Konzultáció - Témavezetővel",
+          "description": "Átfedő megbeszélés a kutatócsoport műszak végén (interval union demo)",
+          "location": "Fizikai Intézet 3.42",
+          "start": {
+            "dateTime": "2026-12-01T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-01T19:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261202_allday_01",
+          "status": "confirmed",
+          "summary": "Ösztöndíj beadási határidő",
+          "description": "Egész napos emlékeztető - ösztöndíj pályázat leadása",
+          "location": "Neptun / Online",
+          "start": {
+            "date": "2026-12-02"
+          },
+          "end": {
+            "date": "2026-12-03"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261202_work_02",
+          "status": "confirmed",
+          "summary": "Diákmunka - Adatfeldolgozás",
+          "description": "Spektroszkópiai adatsor tisztítása",
+          "location": "Home Office",
+          "start": {
+            "dateTime": "2026-12-02T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-02T16:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261202_run_03",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Margitsziget",
+          "description": "Könnyű 6 km esti futás",
+          "location": "Margitsziget futókör",
+          "start": {
+            "dateTime": "2026-12-02T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-02T19:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261203_exam_dup",
+          "status": "confirmed",
+          "summary": "Elektrodinamika ZH",
+          "description": "Saját naptárba is beírt emlékeztető (deduplikáció teszt)",
+          "location": "",
+          "start": {
+            "dateTime": "2026-12-03T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-03T10:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261203_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Szimulációk és heti státusz összefoglaló",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-12-03T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-03T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261204_consult_01",
+          "status": "confirmed",
+          "summary": "Konzultáció - Laborjegyzőkönyv",
+          "description": "Mérési hibaszámítás átbeszélése",
+          "location": "Online / Teams",
+          "start": {
+            "dateTime": "2026-12-04T11:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-04T12:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261204_run_02",
+          "status": "confirmed",
+          "summary": "Edzés / Futás",
+          "description": "Péntek délutáni levezetés",
+          "location": "Kopaszi-gát",
+          "start": {
+            "dateTime": "2026-12-04T17:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-04T18:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261205_run_01",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Hétvégi kör",
+          "description": "Hosszabb hétvégi futás és nyújtás",
+          "location": "Városliget",
+          "start": {
+            "dateTime": "2026-12-05T09:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-05T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261206_allday_01",
+          "status": "confirmed",
+          "summary": "Neptun vizsgajelentkezés ellenőrzés",
+          "description": "Vizsgaidőszak indulása - termek és időpontok ellenőrzése",
+          "location": "Neptun / Online",
+          "start": {
+            "date": "2026-12-06"
+          },
+          "end": {
+            "date": "2026-12-07"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261206_study_01",
+          "status": "confirmed",
+          "summary": "Tételkidolgozás - Kísérleti fizika",
+          "description": "Optika és atomfizika tételek áttekintése",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-06T09:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-06T11:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261206_family_01",
+          "status": "confirmed",
+          "summary": "Családi ebéd",
+          "description": "Vasárnapi közös ebéd vizsgaidőszak előtt",
+          "location": "Budapest",
+          "start": {
+            "dateTime": "2026-12-06T12:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-06T14:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261206_study_02",
+          "status": "confirmed",
+          "summary": "Önálló tanulás - Kísérleti fizika",
+          "description": "Mérési módszerek és hibaszámítás ismétlés",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-06T16:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-06T19:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261207_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Hétindító mérés és riportkészítés",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-12-07T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-07T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261207_study_02",
+          "status": "confirmed",
+          "summary": "Tételkidolgozás - Kísérleti fizika",
+          "description": "Esti utolsó átismétlés keddi kollokvium előtt",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-07T18:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-07T21:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261208_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Adatfeldolgozás",
+          "description": "Adatsor ellenőrzés és heti export",
+          "location": "Home Office",
+          "start": {
+            "dateTime": "2026-12-08T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-08T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261208_study_02",
+          "status": "confirmed",
+          "summary": "Könyvtári felkészülés - Elektrodinamika",
+          "description": "Potenciálelmélet és sugárzási tételek",
+          "location": "ELTE Kari Könyvtár",
+          "start": {
+            "dateTime": "2026-12-08T17:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-08T21:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261209_study_01",
+          "status": "confirmed",
+          "summary": "Tételkidolgozás - Elektrodinamika",
+          "description": "Relativisztikus elektrodinamika és Lorentz-transzformáció",
+          "location": "ELTE Kari Könyvtár",
+          "start": {
+            "dateTime": "2026-12-09T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-09T12:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261209_work_02",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Szimulációs hibakeresés és dokumentáció",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-12-09T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-09T17:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261209_study_03",
+          "status": "confirmed",
+          "summary": "Feladatmegoldás - Elektrodinamika",
+          "description": "Korábbi évek példasorainak végigszámolása",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-09T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-09T21:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261210_allday_01",
+          "status": "confirmed",
+          "summary": "Féléves laborjegyzőkönyv pótleadási határidő",
+          "description": "Utolsó nap a kiegészített mérési jegyzőkönyvek feltöltésére",
+          "location": "Neptun / Moodle",
+          "start": {
+            "date": "2026-12-10"
+          },
+          "end": {
+            "date": "2026-12-11"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261210_study_01",
+          "status": "confirmed",
+          "summary": "Könyvtári felkészülés - Elektrodinamika",
+          "description": "Összes levezetés begyakorlása",
+          "location": "ELTE Kari Könyvtár",
+          "start": {
+            "dateTime": "2026-12-10T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-10T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261210_consult_02",
+          "status": "confirmed",
+          "summary": "Konzultáció - Elektrodinamika",
+          "description": "Kérdéses tételek tisztázása gyakorlatvezetővel",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-12-10T14:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-10T16:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261210_study_03",
+          "status": "confirmed",
+          "summary": "Önálló tanulás - Elektrodinamika",
+          "description": "Esti főpróba pénteki nagy megmérettetés előtt",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-10T17:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-10T21:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261211_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Heti státusz és adatelemzés",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-12-11T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-11T16:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261211_study_02",
+          "status": "confirmed",
+          "summary": "Tételkidolgozás - Statisztikus fizika",
+          "description": "Fermi-Dirac és Bose-Einstein eloszlások",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-11T17:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-11T20:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261212_study_01",
+          "status": "confirmed",
+          "summary": "Könyvtári felkészülés - Statisztikus fizika",
+          "description": "Nagykanonikus sokaság és kémiai potenciál",
+          "location": "ELTE Kari Könyvtár",
+          "start": {
+            "dateTime": "2026-12-12T09:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-12T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261212_study_02",
+          "status": "confirmed",
+          "summary": "Feladatmegoldás - Statisztikus fizika",
+          "description": "Ising-modell és kritikus exponensek",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-12T15:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-12T20:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261213_study_01",
+          "status": "confirmed",
+          "summary": "Tételkidolgozás - Statisztikus fizika",
+          "description": "Összes tétel hangos felmondása",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-13T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-13T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261213_walk_02",
+          "status": "confirmed",
+          "summary": "Rövid séta és nyújtás",
+          "description": "45 perces friss levegő tanulás közben",
+          "location": "Gellért-hegy alja",
+          "start": {
+            "dateTime": "2026-12-13T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-13T14:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261213_study_03",
+          "status": "confirmed",
+          "summary": "Önálló tanulás - Statisztikus fizika",
+          "description": "Képletlapok és bizonyítások végső átnézése",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-13T15:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-13T19:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261214_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Adatfeldolgozás",
+          "description": "Év végi adatsorok előkészítése",
+          "location": "Home Office",
+          "start": {
+            "dateTime": "2026-12-14T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-14T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261214_study_02",
+          "status": "confirmed",
+          "summary": "Tételkidolgozás - Kvantummechanika",
+          "description": "Impulzusmomentum, spin és hidrogénatom",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-14T17:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-14T21:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261215_study_01",
+          "status": "confirmed",
+          "summary": "Könyvtári felkészülés - Kvantummechanika",
+          "description": "Perturbációszámítás és variációs elv",
+          "location": "ELTE Kari Könyvtár",
+          "start": {
+            "dateTime": "2026-12-15T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-15T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261215_work_02",
+          "status": "confirmed",
+          "summary": "Diákmunka - Kutatócsoport",
+          "description": "Év végi záró riport leadása",
+          "location": "ELTE Északi Tömb, Fizikai Intézet 3.40",
+          "start": {
+            "dateTime": "2026-12-15T14:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-15T17:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261215_study_03",
+          "status": "confirmed",
+          "summary": "Feladatmegoldás - Kvantummechanika",
+          "description": "Szóráselmélet és Born-közelítés",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-15T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-15T21:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261216_study_01",
+          "status": "confirmed",
+          "summary": "Könyvtári felkészülés - Kvantummechanika",
+          "description": "Teljes tételsor átismétlése csoporttársakkal",
+          "location": "ELTE Kari Könyvtár",
+          "start": {
+            "dateTime": "2026-12-16T08:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-16T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261216_consult_02",
+          "status": "confirmed",
+          "summary": "Konzultáció - Kvantummechanika",
+          "description": "Utolsó elméleti kérdések tisztázása",
+          "location": "Északi Tömb 2.54",
+          "start": {
+            "dateTime": "2026-12-16T14:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-16T16:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261216_study_03",
+          "status": "confirmed",
+          "summary": "Önálló tanulás - Kvantummechanika",
+          "description": "Esti intenzív ismétlés csütörtöki megmérettetés előtt",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-16T17:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-16T21:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261217_qm_vizsga_dup",
+          "status": "confirmed",
+          "summary": "Kvantummechanika vizsga",
+          "description": "Saját emlékeztető a nagyvizsgára (deduplikáció teszt)",
+          "location": "",
+          "start": {
+            "dateTime": "2026-12-17T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-17T11:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261217_work_01",
+          "status": "confirmed",
+          "summary": "Diákmunka - Adatfeldolgozás",
+          "description": "Utolsó decemberi műszak lezárása",
+          "location": "Home Office",
+          "start": {
+            "dateTime": "2026-12-17T13:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-17T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261217_study_02",
+          "status": "confirmed",
+          "summary": "Feladatmegoldás - Számítógépes fizika",
+          "description": "Runge-Kutta és Monte-Carlo kódok áttekintése",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-17T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-17T21:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261218_study_01",
+          "status": "confirmed",
+          "summary": "Könyvtári felkészülés - Számítógépes fizika",
+          "description": "Numerikus stabilitás és FFT algoritmusok",
+          "location": "ELTE Kari Könyvtár",
+          "start": {
+            "dateTime": "2026-12-18T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-18T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261218_study_02",
+          "status": "confirmed",
+          "summary": "Önálló tanulás - Számítógépes fizika",
+          "description": "Gyakorlati kódolási főpróba utolsó megmérettetésre",
+          "location": "Otthon",
+          "start": {
+            "dateTime": "2026-12-18T14:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-18T19:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261219_dinner_02",
+          "status": "confirmed",
+          "summary": "Ünneplő vacsora évfolyamtársakkal",
+          "description": "Félévzárás megünneplése az utolsó kollokvium után",
+          "location": "Budapest Belváros",
+          "start": {
+            "dateTime": "2026-12-19T18:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-19T20:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261220_family_01",
+          "status": "confirmed",
+          "summary": "Családi ebéd",
+          "description": "Pihenős vasárnapi ebéd",
+          "location": "Budapest",
+          "start": {
+            "dateTime": "2026-12-20T12:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-20T14:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261221_run_01",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Margitsziget",
+          "description": "Visszatérő könnyű 7 km futás",
+          "location": "Margitsziget futókör",
+          "start": {
+            "dateTime": "2026-12-21T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-21T11:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261221_shop_02",
+          "status": "confirmed",
+          "summary": "Karácsonyi bevásárlás",
+          "description": "Tervezett ajándék- és alapanyag-beszerzés költségkerettel",
+          "location": "Allee / Fehérvári úti piac",
+          "start": {
+            "dateTime": "2026-12-21T15:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-21T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261222_gym_01",
+          "status": "confirmed",
+          "summary": "Konditerem - Könnyű átmozgatás",
+          "description": "Teljes test újrakezdő edzés",
+          "location": "ELTE BEAC Edzőterem",
+          "start": {
+            "dateTime": "2026-12-22T10:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-22T11:45:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261222_coffee_02",
+          "status": "confirmed",
+          "summary": "Kávézás barátokkal",
+          "description": "Karácsony előtti találkozó",
+          "location": "Bartók Béla út",
+          "start": {
+            "dateTime": "2026-12-22T16:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-22T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261223_cook_01",
+          "status": "confirmed",
+          "summary": "Közös karácsonyi főzés és sütés",
+          "description": "Bejgli és halászlé előkészítés otthon",
+          "location": "Családi otthon",
+          "start": {
+            "dateTime": "2026-12-23T14:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-23T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261224_walk_01",
+          "status": "confirmed",
+          "summary": "Reggeli séta - Normafa",
+          "description": "Szenteste délelőtti frissítő séta",
+          "location": "Normafa",
+          "start": {
+            "dateTime": "2026-12-24T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-24T11:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261224_eve_02",
+          "status": "confirmed",
+          "summary": "Szenteste - Családi vacsora",
+          "description": "Karácsonyfa és közös ünnepi vacsora",
+          "location": "Családi otthon",
+          "start": {
+            "dateTime": "2026-12-24T17:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-24T21:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261225_allday_01",
+          "status": "confirmed",
+          "summary": "Karácsony - Ünnepnap",
+          "description": "Pihenőnap, családi ünneplés",
+          "location": "Budapest",
+          "start": {
+            "date": "2026-12-25"
+          },
+          "end": {
+            "date": "2026-12-26"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261225_lunch_02",
+          "status": "confirmed",
+          "summary": "Karácsonyi családi ebéd",
+          "description": "Ünnepi ebéd a nagyszülőknél",
+          "location": "Budapest",
+          "start": {
+            "dateTime": "2026-12-25T12:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-25T15:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261226_hike_01",
+          "status": "confirmed",
+          "summary": "Téli túra - János-hegy",
+          "description": "Ingyenes szabadtéri kirándulás barátokkal",
+          "location": "Budai-hegység",
+          "start": {
+            "dateTime": "2026-12-26T10:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-26T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261227_run_01",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Városliget",
+          "description": "Könnyű téli futás és nyújtás",
+          "location": "Városliget",
+          "start": {
+            "dateTime": "2026-12-27T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-27T11:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261228_gym_01",
+          "status": "confirmed",
+          "summary": "Konditerem - Erősítés",
+          "description": "Év végi teljes test edzés",
+          "location": "ELTE BEAC Edzőterem",
+          "start": {
+            "dateTime": "2026-12-28T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-28T12:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261228_social_02",
+          "status": "confirmed",
+          "summary": "Társasjáték és vacsora barátokkal",
+          "description": "Költséghatékony otthoni est",
+          "location": "Budapest XI. kerület",
+          "start": {
+            "dateTime": "2026-12-28T17:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-28T19:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261229_shop_01",
+          "status": "confirmed",
+          "summary": "Év végi bevásárlás és főzés",
+          "description": "Árfigyelő alapján összeállított heti kosár",
+          "location": "Budapest",
+          "start": {
+            "dateTime": "2026-12-29T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-29T12:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261230_run_01",
+          "status": "confirmed",
+          "summary": "Edzés / Futás - Kopaszi-gát",
+          "description": "Évzáró 8 km futás",
+          "location": "Kopaszi-gát",
+          "start": {
+            "dateTime": "2026-12-30T09:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-30T10:45:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "gcal_20261230_coffee_02",
+          "status": "confirmed",
+          "summary": "Év végi kávézás és céltervezés",
+          "description": "2027-es költségvetés és féléves tervek átgondolása",
+          "location": "Budapest",
+          "start": {
+            "dateTime": "2026-12-30T15:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-30T16:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        }
+      ]
+    },
+    "neptun_orarend@group.calendar.google.com": {
+      "kind": "calendar#events",
+      "summary": "Neptun - Fizika Órarend",
+      "timeZone": "Europe/Budapest",
+      "items": [
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261102_ed_01",
+          "status": "confirmed",
+          "summary": "Elektrodinamika előadás",
+          "description": "FIZ-303 Elektromágneses mezők és hullámok",
+          "location": "Északi Tömb 0.83",
+          "start": {
+            "dateTime": "2026-11-02T08:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-02T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261102_labsem_02",
+          "status": "confirmed",
+          "summary": "Kísérleti fizika szeminárium",
+          "description": "FIZ-306 Mérési módszerek és hibaszámítás",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-11-02T10:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-02T12:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261103_qm_01",
+          "status": "confirmed",
+          "summary": "Kvantummechanika előadás",
+          "description": "FIZ-301 Kvantummechanika I.",
+          "location": "Északi Tömb 0.83",
+          "start": {
+            "dateTime": "2026-11-03T08:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-03T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261103_lab_02",
+          "status": "confirmed",
+          "summary": "Kísérleti fizika labor",
+          "description": "FIZ-305 Optikai és modern fizikai mérések",
+          "location": "Északi Tömb Labor 2.15",
+          "start": {
+            "dateTime": "2026-11-03T10:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-03T13:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261104_stat_01",
+          "status": "confirmed",
+          "summary": "Statisztikus fizika szeminárium",
+          "description": "FIZ-312 Kanonikus sokaság feladatmegoldás",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-11-04T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-04T12:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261105_ed_gyak_01",
+          "status": "confirmed",
+          "summary": "Elektrodinamika gyakorlat",
+          "description": "FIZ-304 Maxwell-egyenletek számolási gyakorlat",
+          "location": "Északi Tömb 0.81 (Ortvay terem)",
+          "start": {
+            "dateTime": "2026-11-05T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-05T10:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261105_comp_02",
+          "status": "confirmed",
+          "summary": "Számítógépes fizika gyakorlat",
+          "description": "FIZ-318 Numerikus differenciálegyenletek Pythonban",
+          "location": "Északi Tömb Gépterem 4.12",
+          "start": {
+            "dateTime": "2026-11-05T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-05T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261106_qm_gyak_01",
+          "status": "confirmed",
+          "summary": "Kvantummechanika gyakorlat",
+          "description": "FIZ-302 Perturbációszámítás és operátoralgebra",
+          "location": "Északi Tömb 2.54",
+          "start": {
+            "dateTime": "2026-11-06T09:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-06T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261109_ed_01",
+          "status": "confirmed",
+          "summary": "Elektrodinamika előadás",
+          "description": "FIZ-303 Elektromágneses mezők és hullámok",
+          "location": "Északi Tömb 0.83",
+          "start": {
+            "dateTime": "2026-11-09T08:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-09T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261109_labsem_02",
+          "status": "confirmed",
+          "summary": "Kísérleti fizika szeminárium",
+          "description": "FIZ-306 Mérési módszerek és hibaszámítás",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-11-09T10:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-09T12:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261110_qm_01",
+          "status": "confirmed",
+          "summary": "Kvantummechanika előadás",
+          "description": "FIZ-301 Kvantummechanika I.",
+          "location": "Északi Tömb 0.83",
+          "start": {
+            "dateTime": "2026-11-10T08:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-10T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261110_lab_02",
+          "status": "confirmed",
+          "summary": "Kísérleti fizika labor",
+          "description": "FIZ-305 Optikai és modern fizikai mérések",
+          "location": "Északi Tömb Labor 2.15",
+          "start": {
+            "dateTime": "2026-11-10T10:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-10T13:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261111_stat_01",
+          "status": "confirmed",
+          "summary": "Statisztikus fizika szeminárium",
+          "description": "FIZ-312 Kanonikus sokaság feladatmegoldás",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-11-11T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-11T12:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261112_ed_gyak_01",
+          "status": "confirmed",
+          "summary": "Elektrodinamika gyakorlat",
+          "description": "FIZ-304 Maxwell-egyenletek számolási gyakorlat",
+          "location": "Északi Tömb 0.81 (Ortvay terem)",
+          "start": {
+            "dateTime": "2026-11-12T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-12T10:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261112_comp_02",
+          "status": "confirmed",
+          "summary": "Számítógépes fizika gyakorlat",
+          "description": "FIZ-318 Numerikus differenciálegyenletek Pythonban",
+          "location": "Északi Tömb Gépterem 4.12",
+          "start": {
+            "dateTime": "2026-11-12T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-12T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261113_qm_gyak_01",
+          "status": "confirmed",
+          "summary": "Kvantummechanika gyakorlat",
+          "description": "FIZ-302 Perturbációszámítás és operátoralgebra",
+          "location": "Északi Tömb 2.54",
+          "start": {
+            "dateTime": "2026-11-13T09:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-13T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261116_ed_01",
+          "status": "confirmed",
+          "summary": "Elektrodinamika előadás",
+          "description": "FIZ-303 Elektromágneses mezők és hullámok",
+          "location": "Északi Tömb 0.83",
+          "start": {
+            "dateTime": "2026-11-16T08:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-16T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261116_labsem_02",
+          "status": "confirmed",
+          "summary": "Kísérleti fizika szeminárium",
+          "description": "FIZ-306 Mérési módszerek és hibaszámítás",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-11-16T10:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-16T12:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261117_qm_01",
+          "status": "confirmed",
+          "summary": "Kvantummechanika előadás",
+          "description": "FIZ-301 Kvantummechanika I.",
+          "location": "Északi Tömb 0.83",
+          "start": {
+            "dateTime": "2026-11-17T08:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-17T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261117_lab_02",
+          "status": "confirmed",
+          "summary": "Kísérleti fizika labor",
+          "description": "FIZ-305 Optikai és modern fizikai mérések",
+          "location": "Északi Tömb Labor 2.15",
+          "start": {
+            "dateTime": "2026-11-17T10:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-17T13:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261118_stat_01",
+          "status": "confirmed",
+          "summary": "Statisztikus fizika szeminárium",
+          "description": "FIZ-312 Kanonikus sokaság feladatmegoldás",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-11-18T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-18T12:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261119_ed_gyak_01",
+          "status": "confirmed",
+          "summary": "Elektrodinamika gyakorlat",
+          "description": "FIZ-304 Maxwell-egyenletek számolási gyakorlat",
+          "location": "Északi Tömb 0.81 (Ortvay terem)",
+          "start": {
+            "dateTime": "2026-11-19T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-19T10:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261119_comp_02",
+          "status": "confirmed",
+          "summary": "Számítógépes fizika gyakorlat",
+          "description": "FIZ-318 Numerikus differenciálegyenletek Pythonban",
+          "location": "Északi Tömb Gépterem 4.12",
+          "start": {
+            "dateTime": "2026-11-19T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-19T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261120_qm_gyak_01",
+          "status": "confirmed",
+          "summary": "Kvantummechanika gyakorlat",
+          "description": "FIZ-302 Perturbációszámítás és operátoralgebra",
+          "location": "Északi Tömb 2.54",
+          "start": {
+            "dateTime": "2026-11-20T09:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-20T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261123_ed_01",
+          "status": "confirmed",
+          "summary": "Elektrodinamika előadás",
+          "description": "FIZ-303 Elektromágneses mezők és hullámok",
+          "location": "Északi Tömb 0.83",
+          "start": {
+            "dateTime": "2026-11-23T08:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-23T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261123_labsem_02",
+          "status": "confirmed",
+          "summary": "Kísérleti fizika szeminárium",
+          "description": "FIZ-306 Mérési módszerek és hibaszámítás",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-11-23T10:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-23T12:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261124_lab_02",
+          "status": "confirmed",
+          "summary": "Kísérleti fizika labor",
+          "description": "FIZ-305 Optikai és modern fizikai mérések",
+          "location": "Északi Tömb Labor 2.15",
+          "start": {
+            "dateTime": "2026-11-24T10:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-24T13:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261124_qm_zh_01",
+          "status": "confirmed",
+          "summary": "Kvantummechanika ZH",
+          "description": "FIZ-301 2. zárthelyi dolgozat (Schrödinger-egyenlet)",
+          "location": "Északi Tömb 0.83",
+          "start": {
+            "dateTime": "2026-11-24T08:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-24T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261125_stat_01",
+          "status": "confirmed",
+          "summary": "Statisztikus fizika szeminárium",
+          "description": "FIZ-312 Kanonikus sokaság feladatmegoldás",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-11-25T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-25T12:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261126_ed_gyak_01",
+          "status": "confirmed",
+          "summary": "Elektrodinamika gyakorlat",
+          "description": "FIZ-304 Maxwell-egyenletek számolási gyakorlat",
+          "location": "Északi Tömb 0.81 (Ortvay terem)",
+          "start": {
+            "dateTime": "2026-11-26T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-26T10:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261126_comp_02",
+          "status": "confirmed",
+          "summary": "Számítógépes fizika gyakorlat",
+          "description": "FIZ-318 Numerikus differenciálegyenletek Pythonban",
+          "location": "Északi Tömb Gépterem 4.12",
+          "start": {
+            "dateTime": "2026-11-26T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-26T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261127_stat_zh_01",
+          "status": "confirmed",
+          "summary": "Statisztikus fizika ZH",
+          "description": "FIZ-312 Zárthelyi dolgozat (Termodinamika és statisztika)",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-11-27T09:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-27T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261130_ed_01",
+          "status": "confirmed",
+          "summary": "Elektrodinamika előadás",
+          "description": "FIZ-303 Elektromágneses mezők és hullámok",
+          "location": "Északi Tömb 0.83",
+          "start": {
+            "dateTime": "2026-11-30T08:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-30T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261130_labsem_02",
+          "status": "confirmed",
+          "summary": "Kísérleti fizika szeminárium",
+          "description": "FIZ-306 Mérési módszerek és hibaszámítás",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-11-30T10:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-11-30T12:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261201_qm_01",
+          "status": "confirmed",
+          "summary": "Kvantummechanika előadás",
+          "description": "FIZ-301 Kvantummechanika I.",
+          "location": "Északi Tömb 0.83",
+          "start": {
+            "dateTime": "2026-12-01T08:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-01T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261201_lab_02",
+          "status": "confirmed",
+          "summary": "Kísérleti fizika labor",
+          "description": "FIZ-305 Optikai interferometria mérés",
+          "location": "Északi Tömb Labor 2.15",
+          "start": {
+            "dateTime": "2026-12-01T10:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-01T13:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261202_stat_01",
+          "status": "confirmed",
+          "summary": "Statisztikus fizika szeminárium",
+          "description": "FIZ-312 Kanonikus sokaság feladatmegoldás",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-12-02T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-02T12:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261203_ed_zh_01",
+          "status": "confirmed",
+          "summary": "Elektrodinamika ZH",
+          "description": "FIZ-304 2. zárthelyi dolgozat (Maxwell-egyenletek)",
+          "location": "Északi Tömb 0.81 (Ortvay terem)",
+          "start": {
+            "dateTime": "2026-12-03T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-03T10:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261203_comp_02",
+          "status": "confirmed",
+          "summary": "Számítógépes fizika gyakorlat",
+          "description": "FIZ-318 Numerikus differenciálegyenletek",
+          "location": "Északi Tömb Gépterem 4.12",
+          "start": {
+            "dateTime": "2026-12-03T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-03T13:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261204_qm_gyak_01",
+          "status": "confirmed",
+          "summary": "Kvantummechanika gyakorlat",
+          "description": "FIZ-302 Perturbációszámítás gyakorlat",
+          "location": "Északi Tömb 2.54",
+          "start": {
+            "dateTime": "2026-12-04T09:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-04T11:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261207_ed_01",
+          "status": "confirmed",
+          "summary": "Elektrodinamika előadás",
+          "description": "FIZ-303 Utolsó összefoglaló előadás",
+          "location": "Északi Tömb 0.83",
+          "start": {
+            "dateTime": "2026-12-07T08:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-07T10:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261207_lab_sem_02",
+          "status": "confirmed",
+          "summary": "Kísérleti fizika szeminárium",
+          "description": "FIZ-306 Kollokviumi felkészítő szeminárium",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-12-07T10:15:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-07T12:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261208_koll_01",
+          "status": "confirmed",
+          "summary": "Kísérleti fizika kollokvium",
+          "description": "FIZ-305 Szóbeli és írásbeli kollokvium",
+          "location": "Északi Tömb 0.83",
+          "start": {
+            "dateTime": "2026-12-08T09:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-08T11:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261211_ed_vizsga_01",
+          "status": "confirmed",
+          "summary": "Elektrodinamika vizsga",
+          "description": "FIZ-303 Félév végi írásbeli és szóbeli vizsga",
+          "location": "Északi Tömb 0.81 (Ortvay terem)",
+          "start": {
+            "dateTime": "2026-12-11T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-11T11:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261214_stat_vizsga_01",
+          "status": "confirmed",
+          "summary": "Statisztikus fizika vizsga",
+          "description": "FIZ-312 Írásbeli és szóbeli félévzáró vizsga",
+          "location": "Északi Tömb 1.71",
+          "start": {
+            "dateTime": "2026-12-14T09:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-14T12:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261217_qm_vizsga_01",
+          "status": "confirmed",
+          "summary": "Kvantummechanika vizsga",
+          "description": "FIZ-301 Félévzáró nagyvizsga (írásbeli + szóbeli)",
+          "location": "Északi Tömb 0.83",
+          "start": {
+            "dateTime": "2026-12-17T08:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-17T11:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        },
+        {
+          "kind": "calendar#event",
+          "id": "neptun_20261219_comp_koll_01",
+          "status": "confirmed",
+          "summary": "Számítógépes fizika kollokvium",
+          "description": "FIZ-318 Géptermi és szóbeli kollokvium",
+          "location": "Északi Tömb Gépterem 4.12",
+          "start": {
+            "dateTime": "2026-12-19T09:00:00+01:00",
+            "timeZone": "Europe/Budapest"
+          },
+          "end": {
+            "dateTime": "2026-12-19T11:30:00+01:00",
+            "timeZone": "Europe/Budapest"
+          }
+        }
+      ]
+    }
+  }
+}

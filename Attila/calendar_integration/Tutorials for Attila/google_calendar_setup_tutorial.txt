@@ -1,0 +1,263 @@
+================================================================================
+  WARREN CALENDAR INTEGRATION - GOOGLE CALENDAR SETUP TUTORIAL (FOR ATTILA)
+================================================================================
+
+Welcome! This step-by-step guide walks you through connecting Warren's Python
+calendar pipeline to a real Google Calendar using our safe 2-month demo data
+(Nov 1 - Dec 30, 2026) -- ZERO prior cloud, API, or Google Cloud experience
+needed!
+
+Why use a Demo Google Calendar first?
+  * You can test the REAL live Google Calendar API without touching or exposing
+    your real personal calendar or real Neptun timetable.
+  * You can compare the live Google sync output directly against our offline
+    mock mode and see the exact same 60-day stress heatmap & exam streaks!
+  * Everything stays 100% read-only (Warren can NEVER edit or delete events).
+  * You can switch back to offline mock mode anytime with one flag.
+
+Estimated time: ~10-15 minutes (one-time setup).
+
+
+--------------------------------------------------------------------------------
+STEP 1: GENERATE THE 2-MONTH DEMO .ICS FILES LOCALLY
+--------------------------------------------------------------------------------
+
+An ".ics" file (iCalendar) is the universal calendar file format that Google
+Calendar, Apple Calendar, and Neptun all understand.
+
+1. Open Windows PowerShell in the Warren repository folder:
+   c:\Users\atiba\Desktop\Hackaton\warren
+
+2. (Optional) Regenerate the 60-day synthetic dataset if you want a fresh copy:
+   & "$env:LOCALAPPDATA\Python\bin\python.exe" Attila/calendar_integration/mock_data/generate_mock_data.py
+
+3. Export the 2-month schedule into two ready-to-import .ics files:
+   & "$env:LOCALAPPDATA\Python\bin\python.exe" Attila/calendar_integration/mock_data/export_ics.py
+
+4. You should now see two new files inside:
+   Attila\calendar_integration\mock_data\ics_exports\
+     - demo_primary_work.ics      (Personal, work shifts, study sessions, deadlines)
+     - demo_neptun_orarend.ics    (Neptun physics lectures, labs, ZH midterms, exams)
+
+   Note: The "ics_exports/" folder is gitignored automatically so it never
+   clutters git commits.
+
+
+--------------------------------------------------------------------------------
+STEP 2: CREATE DEMO SUB-CALENDARS IN GOOGLE CALENDAR & IMPORT THE .ICS FILES
+--------------------------------------------------------------------------------
+
+Instead of mixing demo events into your real main calendar, let's create two
+clean sub-calendars inside Google Calendar (easy to delete later in 2 clicks!).
+
+1. Open https://calendar.google.com in your browser and sign in with your
+   Google account.
+
+2. Click the gear icon (top right) -> "Settings".
+
+3. In the left sidebar, click "Add calendar" -> "Create new calendar".
+   Create TWO separate demo calendars:
+
+   Calendar A:
+     * Name:      Warren Demo - Munka & Szemelyes
+     * Time zone: (GMT+01:00) Central European Standard Time - Budapest
+     * Click "Create calendar".
+
+   Calendar B:
+     * Name:      Neptun - Fizika Orarend (Demo)
+     * Time zone: (GMT+01:00) Central European Standard Time - Budapest
+     * Click "Create calendar".
+
+   TIP: Keeping "Neptun" in Calendar B's name lets Warren automatically detect
+   it as a Neptun timetable and color-code those lectures/exams in Blue & Red!
+
+4. Still inside Google Calendar Settings, click "Import & export" in the left
+   sidebar:
+
+   Import #1:
+     * Click "Select file from your computer"
+     * Pick: Attila\calendar_integration\mock_data\ics_exports\demo_primary_work.ics
+     * Under "Add to calendar", select:  Warren Demo - Munka & Szemelyes
+     * Click "Import". (Google will confirm ~113 events imported!)
+
+   Import #2:
+     * Click "Select file from your computer"
+     * Pick: Attila\calendar_integration\mock_data\ics_exports\demo_neptun_orarend.ics
+     * Under "Add to calendar", select:  Neptun - Fizika Orarend (Demo)
+     * Click "Import". (Google will confirm ~47 events imported!)
+
+5. Go back to the main calendar view, jump to November / December 2026, and
+   verify both demo calendars are checked (visible) in the left sidebar!
+
+
+--------------------------------------------------------------------------------
+STEP 3: CREATE YOUR FREE GOOGLE CLOUD PROJECT & DOWNLOAD credentials.json
+--------------------------------------------------------------------------------
+
+To let a Python script read your Google Calendar safely, Google gives you a
+free "Desktop App" key file called credentials.json. No credit card is required!
+
+A. Create a Free Project:
+   1. Open https://console.cloud.google.com/ and sign in with your Google account.
+   2. Click the project dropdown in the top-left bar (next to "Google Cloud").
+   3. Click "New Project".
+   4. Project name:  Warren Calendar Demo
+   5. Leave Organization as "No organization" and click "Create".
+   6. Wait ~5 seconds, then make sure "Warren Calendar Demo" is selected in the
+      top-left project dropdown.
+
+B. Turn On the Google Calendar API:
+   1. In the left menu (or top search bar), go to:
+      APIs & Services -> Library
+   2. Search for:  Google Calendar API
+   3. Click "Google Calendar API", then click the blue "Enable" button.
+
+C. Set Up the OAuth Consent Screen (this is the popup asking "Allow access?"):
+   1. In the left menu, go to:
+      Google Auth Platform (or APIs & Services -> OAuth consent screen).
+   2. If asked to get started:
+      * App name:           Warren Finance Assistant
+      * User support email: your Gmail address
+      * Audience / User Type: choose "External" (this is required for personal
+        @gmail.com accounts -- don't worry, it stays private in Testing mode!)
+      * Developer contact email: your Gmail address
+      * Save / Continue.
+   3. IMPORTANT -- Add Yourself as a Test User:
+      * Open "Audience" (or "Test users" step).
+      * Click "+ Add users".
+      * Enter the EXACT Gmail address whose Google Calendar you used in Step 2.
+      * Click "Save".
+      (Skipping this step is the #1 cause of the "Access blocked" error!)
+
+D. Create Your Desktop App Credentials:
+   1. In the left menu, go to:
+      APIs & Services -> Credentials  (or Google Auth Platform -> Clients).
+   2. Click "+ Create Credentials" -> "OAuth client ID".
+   3. Application type:  Desktop app
+   4. Name:              Warren Local Python Desktop
+   5. Click "Create".
+   6. A popup appears with a "Download JSON" button -- click it!
+   7. Rename the downloaded file (which looks like client_secret_12345....json)
+      to exactly:
+        credentials.json
+
+
+--------------------------------------------------------------------------------
+STEP 4: PLACE credentials.json INSIDE Attila/calendar_integration/
+--------------------------------------------------------------------------------
+
+1. Move your renamed file to:
+   c:\Users\atiba\Desktop\Hackaton\warren\Attila\calendar_integration\credentials.json
+
+2. Is it safe from GitHub?
+   YES! Our .gitignore file inside Attila/calendar_integration/ explicitly blocks:
+     - credentials.json   (your Google Cloud app client ID)
+     - token.json         (your personal login token, created on first run)
+     - *.db / *.sqlite*   (your local SQLite cache)
+     - *.ics / ics_exports/
+
+   Still, NEVER manually force-add (`git add -f`) credentials.json or token.json!
+
+
+--------------------------------------------------------------------------------
+STEP 5: INSTALL THE OPTIONAL GOOGLE PYTHON PACKAGES
+--------------------------------------------------------------------------------
+
+Offline mock mode needs ZERO external packages. To talk to Google's servers,
+install the small optional packages listed in requirements.txt:
+
+In PowerShell (from c:\Users\atiba\Desktop\Hackaton\warren):
+
+  & "$env:LOCALAPPDATA\Python\bin\python.exe" -m pip install -r Attila/calendar_integration/requirements.txt
+
+This installs:
+  * google-api-python-client   (Google Calendar API v3 client)
+  * google-auth-oauthlib       (Desktop browser OAuth login popup)
+  * google-auth-httplib2       (Authorized HTTP transport)
+  * tzdata                     (Windows IANA Europe/Budapest timezone database)
+  * pytest                     (Optional test runner)
+
+
+--------------------------------------------------------------------------------
+STEP 6: RUN LIVE GOOGLE CALENDAR SYNC & VERIFY THE VISUAL PREVIEW!
+--------------------------------------------------------------------------------
+
+Now let's pull the real 2-month demo schedule straight from Google Calendar!
+
+1. Run demo_run.py in live Google mode:
+   & "$env:LOCALAPPDATA\Python\bin\python.exe" Attila/calendar_integration/demo_run.py --mode google --start-date 2026-11-01 --days 60
+
+   (Note: If v002 is still being tested inside checkpoint/, replace
+    "Attila/calendar_integration/demo_run.py" with
+    "Attila/calendar_integration/checkpoint/demo_run.py".)
+
+2. What happens on the VERY FIRST run:
+   * Your default browser opens automatically to a Google sign-in screen.
+   * Choose your Google account.
+   * You may see a screen saying "Google hasn't verified this app" -- that is
+     100% normal for your own personal Testing app!
+     Click "Continue" (or "Advanced" -> "Go to Warren Finance Assistant (unsafe)").
+   * Check the read-only Calendar permission box and click "Continue / Allow".
+   * The browser says "The authentication flow has completed. You may close
+     this window."
+   * Warren saves token.json locally so future runs don't ask you to log in
+     again!
+
+3. Check the terminal output:
+   * You will see your calendars loaded, events synced into SQLite, weekly
+     rollup, and detected stress periods (ZH Crunch + Vizsgaidoszak!).
+
+4. Open the generated interactive HTML timetable in your browser:
+   Attila\calendar_integration\mock_data\calendar_preview.html
+
+   Click around the 60-day Stress Heatmap, Detected Stress Periods banner, and
+   Week 1..9 buttons to confirm your live Google data looks awesome!
+
+   (Optional tip: If you want to persist the synced events to a real SQLite
+    file instead of in-memory, add: --db-path Attila/calendar_integration/warren_cal.db)
+
+
+--------------------------------------------------------------------------------
+TROUBLESHOOTING FAQ
+--------------------------------------------------------------------------------
+
+Q1: Browser says "Access blocked: Warren Finance Assistant has not completed
+    the Google verification process" (Error 403: access_denied).
+A1: You forgot Step 3.C.3! Go back to Google Cloud Console -> Google Auth
+    Platform -> Audience -> Test users -> "+ Add users" and add your exact
+    Gmail address. Wait 30 seconds and re-run Step 6.
+
+Q2: Terminal says "FileNotFoundError: Google OAuth credentials file not found".
+A2: Make sure your downloaded file is named EXACTLY "credentials.json" (not
+    "credentials.json.json" -- Windows sometimes hides file extensions!) and is
+    located at:
+    Attila\calendar_integration\credentials.json
+    Or pass its custom path explicitly with: --credentials "C:\path\to\credentials.json"
+
+Q3: Terminal says "Live Google Calendar sync requires optional Google API packages".
+A3: Run Step 5 to install requirements.txt with the exact Python executable:
+    & "$env:LOCALAPPDATA\Python\bin\python.exe" -m pip install -r Attila/calendar_integration/requirements.txt
+
+Q4: I accidentally logged in with the wrong Google account or changed calendars
+    and want to re-authenticate.
+A4: Simply delete Attila\calendar_integration\token.json and re-run Step 6. A
+    fresh browser sign-in window will open.
+
+Q5: Live Google sync pulled events from my real calendar too, not just the demo
+    calendars!
+A5: GoogleCalendarProvider fetches all calendars that are checked ("selected")
+    in Google Calendar. Either uncheck other calendars in Google Calendar's
+    left sidebar, or delete the demo sub-calendars when you are ready to test
+    with your real schedule.
+
+Q6: How do I switch back to 100% offline mock mode anytime?
+A6: Just run without --mode google (or pass --mode mock):
+    & "$env:LOCALAPPDATA\Python\bin\python.exe" Attila/calendar_integration/demo_run.py --mode mock --start-date 2026-11-01 --days 60
+
+Q7: How do I clean up the Demo calendars from Google Calendar afterwards?
+A7: In Google Calendar -> Settings -> click the demo calendar on the left ->
+    scroll to the bottom -> click "Delete". Your real calendar stays untouched!
+
+================================================================================
+Happy hacking with Warren!
+================================================================================
