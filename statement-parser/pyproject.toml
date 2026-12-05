@@ -1,0 +1,18 @@
+[project]
+name = "warren-statements"
+version = "0.1.0"
+description = "Parse Hungarian and neobank bank statements (számlakivonat) into redacted spending rows"
+requires-python = ">=3.12"
+dependencies = [
+    "pdfplumber>=0.11",
+]
+
+[project.scripts]
+warren-statements = "warren_statements.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "reportlab>=4"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
