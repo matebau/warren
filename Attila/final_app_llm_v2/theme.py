@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
 import flet as ft
 
@@ -69,11 +68,6 @@ def palette_for(mode: str) -> ThemePalette:
     return DARK_PALETTE if str(mode).lower() == "dark" else LIGHT_PALETTE
 
 
-def logo_path() -> str | None:
-    candidate = Path(__file__).resolve().parent / "assets" / "warren-logo.png"
-    return str(candidate) if candidate.is_file() else None
-
-
 def safe_expand(value: bool | int | None) -> bool | int | None:
     """Normalize falsy expand to None (Flet 1.1.4 crashes on expand=False inside Wrap)."""
     return value if value else None
@@ -116,8 +110,8 @@ def _material_theme(pal: ThemePalette) -> ft.Theme:
 def build_brand_title(section_label: str, pal: ThemePalette) -> ft.Row:
     branded = not section_label or section_label == "Home"
     items: list[ft.Control] = []
-    if branded and (icon_file := logo_path()):
-        items.append(ft.Image(src=icon_file, width=24, height=24, border_radius=6))
+    if branded:
+        items.append(ft.Image(src="icon.png", width=24, height=24, border_radius=6))
     items.append(
         ft.Text(
             "Warren" if branded else section_label,

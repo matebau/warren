@@ -84,10 +84,10 @@ class TestAndroidPackaging(unittest.TestCase):
                 if s in sys.path:
                     sys.path.remove(s)
 
-    def test_brand_logo_asset_exists(self) -> None:
-        logo = APP_ROOT / "assets" / "warren-logo.png"
-        self.assertTrue(logo.is_file())
-        self.assertGreater(logo.stat().st_size, 1000)
+    def test_launcher_icon_uses_the_readme_logo(self) -> None:
+        launcher_icon = APP_ROOT / "assets" / "icon.png"
+        readme_logo = APP_ROOT.parents[1] / "docs" / "assets" / "warren-logo.png"
+        self.assertEqual(launcher_icon.read_bytes(), readme_logo.read_bytes())
 
 
 if __name__ == "__main__":
