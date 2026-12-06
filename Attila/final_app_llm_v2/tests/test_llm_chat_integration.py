@@ -52,13 +52,12 @@ def _collect_texts_and_check_layout(ctrl: ft.Control, test_case: unittest.TestCa
 
 
 class TestLlmChatIntegration(unittest.TestCase):
-    def test_starter_prompts_include_analyze_me_fourth_option(self) -> None:
+    def test_starter_prompts_include_habit_analysis(self) -> None:
         labels = [label for label, _ in STARTER_PROMPTS]
         self.assertEqual(len(labels), 4)
-        self.assertIn("Analyze me", labels)
-        analyze_prompt = dict(STARTER_PROMPTS)["Analyze me"]
+        analyze_prompt = dict(STARTER_PROMPTS)["Analyze my habits"]
         self.assertIn("[time period]", analyze_prompt)
-        self.assertIn("3 brief insights", analyze_prompt)
+        self.assertIn("three things", analyze_prompt)
 
     def test_simplified_location_dialog_and_quick_prompt_tray_in_light_and_dark(self) -> None:
         for pal in (LIGHT_PALETTE, DARK_PALETTE):
@@ -67,7 +66,7 @@ class TestLlmChatIntegration(unittest.TestCase):
                 page = MagicMock(spec=ft.Page)
                 page.platform = ft.PagePlatform.ANDROID
                 store = ChatStore(root / "chats" / "history.sqlite3")
-                view, header, _actions, refresh_fn = create_chat_view(
+                view, header, actions, refresh_fn = create_chat_view(
                     page,
                     store,
                     lambda: "demo-key",
@@ -78,33 +77,34 @@ class TestLlmChatIntegration(unittest.TestCase):
                 _collect_texts_and_check_layout(view, self)
                 _collect_texts_and_check_layout(header, self)
 
-                # Toolbar row is view.controls[3]: [location_button, data_pill_slot, shortcuts]
                 toolbar = view.controls[3]
-                location_btn, data_pill_slot, shortcuts_btn = toolbar.controls
-                composer = view.controls[4].controls[0]
+                data_button, location_btn, shortcuts_btn = toolbar.controls
+                data_scope = view.controls[-2]
+                composer = view.controls[-1].controls[0]
 
-                # 1) Open simplified location dialog
-                _run_coro(location_btn.on_click(None))
+                self.assertFalse(location_btn.visible)
+                location_item = next(item for item in actions[-1].items if item.content == "Location")
+                _run_coro(location_item.on_click(None))
                 dlg = page.show_dialog.call_args.args[0]
                 dlg_texts = _collect_texts_and_check_layout(dlg.content, self)
                 action_labels = [getattr(a, "content", "") for a in dlg.actions]
                 self.assertIn("Use device location", dlg_texts)
                 self.assertIn("Set", action_labels)
-                self.assertNotIn("Use city", action_labels)
+                self.assertIn("Warren shares this location with Gemini for local results.", dlg_texts)
+                composer.value = "Find apples near me"
+                _run_coro(composer.on_change(None))
+                self.assertTrue(location_btn.visible)
 
-                # 2) Toggle Quick Prompts tray above composer
                 quick_tray_slot = view.controls[2]
                 self.assertFalse(quick_tray_slot.visible)
                 _run_coro(shortcuts_btn.on_click(None))
                 self.assertTrue(quick_tray_slot.visible)
                 tray_texts = _collect_texts_and_check_layout(quick_tray_slot, self)
-                self.assertIn("QUICK PROMPTS", tray_texts)
-                self.assertIn("Analyze me", tray_texts)
+                self.assertIn("Analyze my habits", tray_texts)
 
-                # 3) Tap 'Analyze me' -> period chips appear -> tap 'Last 30 days'
                 tray_col = quick_tray_slot.content.content
-                prompt_row = tray_col.controls[1]
-                analyze_btn = next(b for b in prompt_row.controls if getattr(b, "content", "") == "Analyze me")
+                prompt_row = tray_col.controls[0]
+                analyze_btn = next(b for b in prompt_row.controls if b.content == "Analyze my habits")
                 _run_coro(analyze_btn.on_click(None))
                 expanded_texts = _collect_texts_and_check_layout(quick_tray_slot, self)
                 self.assertIn("Last 7 days", expanded_texts)
@@ -116,12 +116,17 @@ class TestLlmChatIntegration(unittest.TestCase):
                 _run_coro(last_30_btn.on_click(None))
                 self.assertFalse(quick_tray_slot.visible)
                 self.assertIn("last 30 days", composer.value)
-                self.assertIn("3 brief insights", composer.value)
+                self.assertIn("three things", composer.value)
 
-                # 4) Toggle My Data pill ON -> OFF -> ON
-                self.assertEqual(data_pill_slot.content.content.value, "My Data: ON")
-                _run_coro(data_pill_slot.content.on_click(None))
-                self.assertEqual(data_pill_slot.content.content.value, "My Data: OFF")
+                self.assertEqual(data_button.content, "My Data off")
+                self.assertFalse(data_scope.visible)
+                _run_coro(data_button.on_click(None))
+                self.assertEqual(data_button.content, "My Data on")
+                self.assertTrue(data_scope.visible)
+                self.assertIn("Next message", data_scope.value)
+                _run_coro(data_button.on_click(None))
+                self.assertEqual(data_button.content, "My Data off")
+                self.assertFalse(data_scope.visible)
 
     def test_personal_context_builder_reads_real_sqlite_stores(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -192,27 +197,19 @@ class TestLlmChatIntegration(unittest.TestCase):
 
         for pal in (LIGHT_PALETTE, DARK_PALETTE):
             snap = HomeSnapshot(
-                receipt_count=2,
-                statement_count=1,
-                today_events_count=1,
-                total_calendar_events=10,
-                best_free_window="16:00–20:00",
-                health_status="7.2h sleep",
-                health_subtext="8,420 steps",
-                finance_status="214 tx",
-                finance_subtext="89d Revolut",
-                ai_ready=True,
-                ai_model_label="Gemini 4 Neon",
-                spend_7d_text="64,250 HUF",
-                spend_subtext="Top: Lidl",
-                pattern_highlight="Last 7d spend: 64,250 HUF · Free 16:00–20:00",
+                has_calendar=True,
+                next_event="Lunch",
+                next_event_time="12:00–12:30",
+                free_window="16:00–20:00",
+                health="7h 12m sleep · 8,420 steps",
+                spending="64,250 HUF",
             )
             home_ctrl, rebuild = create_home_view(lambda p=pal: p, lambda: snap, _noop, is_android=True)
             rebuild()
             texts = _collect_texts_and_check_layout(home_ctrl, self)
             self.assertIn("64,250 HUF", texts)
-            self.assertIn("Top: Lidl", texts)
-            self.assertIn("Last 7d spend: 64,250 HUF · Free 16:00–20:00", texts)
+            self.assertIn("Next free window · 16:00–20:00", texts)
+            self.assertIn("Lunch", texts)
             self.assertFalse(any("pdf" in t.lower() for t in texts))
 
     def test_empty_personal_db_falls_back_to_synthetic_db_and_anchors_out_of_window_dates(self) -> None:
@@ -252,7 +249,7 @@ class TestLlmChatIntegration(unittest.TestCase):
             self.assertIn("Lidl", briefing)
 
     def test_notification_tracking_has_no_15_min_timeout(self) -> None:
-        capture_kt = (
+        capture_path = (
             APP_ROOT
             / "extensions"
             / "warren_finance_notifications"
@@ -267,7 +264,11 @@ class TestLlmChatIntegration(unittest.TestCase):
             / "warren"
             / "financenotifications"
             / "CaptureRuntime.kt"
-        ).read_text(encoding="utf-8")
+        )
+        if sys.platform == "win32":
+            # The packaged extension path can exceed the Win32 path limit inside a checkout.
+            capture_path = Path("\\\\?\\" + str(capture_path))
+        capture_kt = capture_path.read_text(encoding="utf-8")
         self.assertIn("Long.MAX_VALUE", capture_kt)
         tracking_py = (APP_ROOT / "finance_tracking.py").read_text(encoding="utf-8")
         self.assertNotIn("15 min", tracking_py)

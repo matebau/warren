@@ -45,11 +45,11 @@ def _entry(item: StatementObservation) -> ft.Control:
     )
 
 
-async def open_revolut_history(page: ft.Page, store: StatementStore) -> None:
+async def open_revolut_history(page: ft.Page, store: StatementStore, *, on_open_legacy=None) -> None:
     """Open locally saved CSV imports and page through their unique observations."""
     body = ft.Column(tight=True, spacing=8)
     dialog = ft.AlertDialog(
-        title=ft.Text("Saved Revolut statements"),
+        title=ft.Text("Saved statements"),
         content=ft.Container(width=460, content=body),
         scrollable=True,
     )
@@ -102,16 +102,18 @@ async def open_revolut_history(page: ft.Page, store: StatementStore) -> None:
     async def newer(event) -> None:
         await turn(event, older=False)
 
+    async def open_legacy(event) -> None:
+        close(event)
+        await on_open_legacy(event)
+
     def render(batches, observations) -> None:
         nonlocal before
         before = observations.next_before_id
         if not batches:
             body.controls = [ft.Text("No Revolut CSV statements saved yet.")]
             return
-        last = batches[0]
         body.controls = [
-            ft.Text(f"Saved imports {len(batches)} · Statement timezone {last.timezone}"),
-            ft.Text(f"Latest file contained {last.row_count} rows", size=12),
+            ft.Text(f"{len(batches)} saved import{'s' if len(batches) != 1 else ''}"),
             *(_entry(item) for item in observations.observations),
         ]
         if not observations.observations:
@@ -128,6 +130,8 @@ async def open_revolut_history(page: ft.Page, store: StatementStore) -> None:
             )
 
     dialog.actions = [ft.TextButton("Close", on_click=close)]
+    if on_open_legacy is not None:
+        dialog.actions.insert(0, ft.TextButton("Earlier statements", on_click=open_legacy))
     dialog.on_dismiss = dismiss
     try:
         batches, observations = await asyncio.to_thread(read, None)

@@ -6,16 +6,18 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 from inspect import isawaitable
+from itertools import groupby
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import flet as ft
 
-from theme import ThemePalette, build_card, build_hero_card, build_pill_button
+from theme import ThemePalette, build_card, build_pill_button
 
 try:
     from finance_dashboard_model import (
-        DEMO_END, DEMO_START, DEMO_TIMEZONE, dashboard_projection, format_money, merchant_category, seed_sample,
+        DEMO_END, DEMO_START, DEMO_TIMEZONE, DashboardProjection, dashboard_projection, format_money,
+        merchant_category, seed_sample,
     )
     from finance_tracking import PaymentTracking
     from financial_ledger import DEMO_SCOPE, FinancialLedger, LedgerView, SourcePermissions, Transaction
@@ -63,7 +65,8 @@ class FinanceHostController:
         self._lifecycle = 0
         self._revision = 0
         self._load_lock = asyncio.Lock()
-        self._scope = None
+        self._scope = REVOLUT_SCOPE if self._ledger is not None else None
+        self._has_statements = False
         self._period: int | str = 7
         self._range: DateRange | None = None
         self._view: LedgerView | None = None
@@ -74,7 +77,11 @@ class FinanceHostController:
         self._timezone = "Europe/Budapest"
         self._notice = ""
         self._loading = False
-        self.control = ft.Column(expand=True, scroll=ft.ScrollMode.AUTO, spacing=12)
+        self._show_details = False
+        self.control = ft.Column(
+            expand=True, scroll=ft.ScrollMode.AUTO, spacing=16,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+        )
         self.apply_theme()
 
     @property
@@ -160,10 +167,8 @@ class FinanceHostController:
             try:
                 scope = self._scope
                 personal_batches = ()
-                if scope in (None, REVOLUT_SCOPE):
+                if scope == REVOLUT_SCOPE:
                     personal_batches = await asyncio.to_thread(self._store.list_import_batches, REVOLUT_SCOPE)
-                    if scope is None:
-                        scope = REVOLUT_SCOPE if personal_batches else DEMO_SCOPE
                 if not self._current(revision):
                     return
 
@@ -189,13 +194,14 @@ class FinanceHostController:
             except (OSError, RuntimeError, ValueError, ZoneInfoNotFoundError):
                 if self._current(revision):
                     self._loading = False
-                    self._notice = "Could not load spending. Try again."
+                    self._notice = "Could not load spending."
                     self._render()
                 return
 
             if not self._current(revision):
                 return
             self._scope = scope
+            self._has_statements = bool(personal_batches)
             self._range = selected_dates
             self._period = period
             self._timezone = timezone
@@ -207,6 +213,8 @@ class FinanceHostController:
             self._render()
 
     def _select_scope(self, scope, *, period: int | str = 7) -> None:
+        if scope != self._scope:
+            self._show_details = False
         self._scope = scope
         self._period = period
         self._range = None
@@ -288,55 +296,85 @@ class FinanceHostController:
 
         return click
 
-    def _chip(self, text, palette, handler, *, selected=False) -> ft.Control:
-        return build_pill_button(text, palette, variant="primary" if selected else "outline", height=36,
-                                 on_click=self._action(handler))
+    def _menu(self, label: str, palette: ThemePalette, options, selected, on_select) -> ft.PopupMenuButton:
+        return ft.PopupMenuButton(
+            content=ft.Container(
+                height=44,
+                padding=ft.Padding.symmetric(horizontal=8),
+                content=ft.Row([
+                    ft.Text(label, size=13, weight=ft.FontWeight.W_600, color=palette.ink),
+                    ft.Icon(ft.Icons.EXPAND_MORE, size=17, color=palette.ink_muted),
+                ], tight=True, spacing=4),
+            ),
+            items=[
+                ft.PopupMenuItem(
+                    content=caption, checked=value == selected,
+                    on_click=self._action(lambda _event, choice=value: on_select(choice)),
+                )
+                for value, caption in options
+            ],
+            bgcolor=palette.paper_tint,
+            menu_position=ft.PopupMenuPosition.UNDER,
+        )
 
-    def _period_controls(self, palette) -> list[ft.Control]:
-        buttons = [
-            self._chip(label, palette, lambda _e, value=period: self._select_period(value), selected=period == self._period)
-            for period, label in ((7, "7 days"), (30, "30 days"), (90, "90 days"), ("custom", "Custom"))
-        ]
+    def _period_controls(self, palette: ThemePalette) -> list[ft.Control]:
+        periods = [(7, "Last 7 days"), (30, "Last 30 days"), (90, "Last 90 days"), ("custom", "Custom range")]
         if self._scope == DEMO_SCOPE:
-            buttons.append(self._chip("Full sample", palette, lambda _: self._select_period("full"), selected=self._period == "full"))
-        elif self._scope == REVOLUT_SCOPE:
-            buttons.append(self._chip("Latest saved days", palette, lambda _: self._select_period("latest"), selected=self._period == "latest"))
-        controls: list[ft.Control] = [self._row(buttons)]
-        if self._range is not None:
-            if self._period == "custom":
-                controls.append(self._row([
-                    self._chip(f"Start {self._range.start:%d %b %Y}", palette, lambda _: self._pick_date(first=True)),
-                    self._chip(f"End {self._range.last:%d %b %Y}", palette, lambda _: self._pick_date(first=False)),
-                ]))
-            dates = f"{self._range.start:%d %b %Y} – {self._range.last:%d %b %Y}"
-            today = datetime.now(ZoneInfo(self._timezone)).date()
-            if self._range.start <= today <= self._range.last:
-                dates += " · Today is partial"
-            controls.append(ft.Text(dates, color=palette.ink_muted, size=12))
+            periods.append(("full", "Full sample"))
+        else:
+            periods.append(("latest", "Latest saved days"))
+        sources = [(REVOLUT_SCOPE, "My spending"), (DEMO_SCOPE, "Sample data")]
+        controls: list[ft.Control] = [
+            self._row([
+                self._menu(dict(sources)[self._scope], palette, sources, self._scope, self._select_scope),
+                self._menu(dict(periods)[self._period], palette, periods, self._period, self._select_period),
+            ]),
+        ]
+        if self._range is not None and self._period == "custom":
+            controls.append(self._row([
+                ft.TextButton(
+                    f"Start {self._range.start:%d %b %Y}",
+                    on_click=self._action(lambda _: self._pick_date(first=True)),
+                ),
+                ft.TextButton(
+                    f"End {self._range.last:%d %b %Y}",
+                    on_click=self._action(lambda _: self._pick_date(first=False)),
+                ),
+            ]))
         return controls
 
-    def _hero(self, projection, currency: str, palette) -> ft.Control:
-        amount = format_money(projection.confirmed_minor, currency) if projection.confirmed_minor is not None else "Unavailable"
+    def _summary(
+        self, projection: DashboardProjection, currency: str, currencies: list[str], palette: ThemePalette,
+    ) -> ft.Control:
+        title = ft.Text("Total spending", size=13, weight=ft.FontWeight.W_600, color=palette.ink_muted)
+        heading: ft.Control = title
+        if len(currencies) > 1:
+            title.expand = True
+            heading = ft.Row([
+                title,
+                self._menu(currency, palette, [(code, code) for code in currencies], currency, self._select_currency),
+            ])
         entries = [
-            ft.Text("Total spending", size=13, weight=ft.FontWeight.W_700, color=palette.on_intaglio),
-            ft.Text(amount, size=29, weight=ft.FontWeight.W_800, color=palette.on_intaglio),
+            heading,
+            ft.Text(format_money(projection.confirmed_minor, currency), size=32,
+                    weight=ft.FontWeight.W_800, color=palette.ink),
         ]
+        summary = []
+        if self._range is not None:
+            start, end = self._range.start, self._range.last
+            start_text = start.strftime("%d %b" if start.year == end.year else "%d %b %Y")
+            summary.append(f"{start_text} – {end:%d %b %Y}")
         if projection.purchase_count:
             count = projection.purchase_count
             label = "card purchase" if count == 1 else "card purchases"
-            entries.append(ft.Text(f"{count} confirmed {label}", color=palette.on_intaglio))
-        elif projection.confirmed_minor is not None:
-            entries.append(ft.Text("No recorded card spending in this period.", color=palette.on_intaglio))
-        elif projection.complete:
-            entries.append(ft.Text("No statement rows in this period.", color=palette.on_intaglio))
-        for label, amount_minor in (
-            ("Fees", projection.fee_minor), ("Refunds", projection.refund_minor), ("Provisional", projection.provisional_minor),
-        ):
-            if amount_minor:
-                entries.append(ft.Text(f"{label} · {format_money(amount_minor, currency)}", color=palette.on_intaglio))
-        return build_hero_card(ft.Column(entries, spacing=4, tight=True), palette, padding=16)
+            summary.append(f"{count} {label}")
+        elif projection.confirmed_minor is None:
+            summary.append("No statement data" if projection.complete else "Statement data unavailable")
+        if summary:
+            entries.append(ft.Text(" · ".join(summary), size=12, color=palette.ink_muted))
+        return build_card(ft.Column(entries, spacing=4, tight=True), palette)
 
-    def _daily_chart(self, projection, currency: str, palette) -> list[ft.Control]:
+    def _daily_chart(self, projection: DashboardProjection, currency: str, palette: ThemePalette) -> list[ft.Control]:
         days = projection.days
         end = len(days) - self._day_page * _PAGE_DAYS
         start = max(0, end - _PAGE_DAYS)
@@ -356,16 +394,16 @@ class FinanceHostController:
                     content=ft.Container(width=14, height=max(2, height), bgcolor=color,
                                          border_radius=3, tooltip=f"{item.day:%d %b %Y} · {label}"),
                 ),
-                ft.Text(item.day.strftime("%d %b"), size=9, color=palette.ink_muted,
+                ft.Text(item.day.strftime("%d"), size=11, color=palette.ink_muted,
                         text_align=ft.TextAlign.CENTER, max_lines=1),
             ], expand=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=4, tight=True)
 
         controls: list[ft.Control] = [
-            ft.Text(f"Scale · {format_money(0, currency)} to {format_money(top, currency)}",
-                    size=11, color=palette.ink_muted),
+            ft.Text(f"{shown[0].day:%d %b} – {shown[-1].day:%d %b}", size=12, color=palette.ink_muted),
             ft.Row([bar(item) for item in shown], spacing=4),
-            ft.Text("Gray marks days without statement rows.", size=11, color=palette.ink_muted),
         ]
+        if top:
+            controls.append(ft.Text(f"Scale up to {format_money(top, currency)}", size=12, color=palette.ink_muted))
         if len(days) > _PAGE_DAYS:
             controls.append(self._row([
                 ft.TextButton("Earlier days", disabled=start == 0, on_click=self._action(lambda _: self._step_chart(1))),
@@ -373,7 +411,7 @@ class FinanceHostController:
             ]))
         return controls
 
-    def _category_chart(self, projection, currency: str, palette) -> list[ft.Control]:
+    def _category_chart(self, projection: DashboardProjection, currency: str, palette: ThemePalette) -> list[ft.Control]:
         if not projection.categories:
             return [ft.Text("No recorded purchase categories in this period.", size=13, color=palette.ink_muted)]
         largest = max(item.amount_minor for item in projection.categories)
@@ -387,95 +425,156 @@ class FinanceHostController:
                 ft.ProgressBar(value=item.amount_minor / largest, bar_height=6,
                                color=palette.teal_ink, bgcolor=palette.line),
             ])
-        controls.append(ft.Text("Categories are estimated from merchant names.", size=11, color=palette.ink_muted))
         return controls
 
     def _show_more(self, _event) -> None:
         self._transaction_limit += _PAGE_TRANSACTIONS
         self._render()
 
-    def _entry(self, item: Transaction, palette) -> ft.Control:
+    def _entry(self, item: Transaction, palette: ThemePalette) -> ft.Control:
         category = (merchant_category(item.description) if item.classification == "card_purchase"
                     else item.classification.replace("_", " ").capitalize())
-        when = item.initiated_at or item.observed_at
-        details = when.astimezone(ZoneInfo(self._timezone)).strftime("%d %b · %H:%M") if when else f"{item.local_date:%d %b}"
         markers = {"provisional": "Provisional", "ambiguous": "Needs review"}
         marker = markers.get(item.confidence)
         if marker is not None:
-            details += f" · {marker}"
+            category += f" · {marker}"
         return ft.Row([
             ft.Column([
-                ft.Text(item.description or "Unknown merchant", size=13, color=palette.ink,
-                        weight=ft.FontWeight.W_700, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
-                ft.Text(f"{category} · {details}", size=11, color=palette.ink_muted),
+                ft.Text(item.description or "Unknown merchant", size=14, color=palette.ink,
+                        weight=ft.FontWeight.W_600, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
+                ft.Text(category, size=12, color=palette.ink_muted),
             ], expand=True, spacing=2, tight=True),
-            ft.Text(format_money(item.amount_minor, item.currency), size=12,
+            ft.Text(format_money(item.amount_minor, item.currency), size=13,
                     weight=ft.FontWeight.W_700, color=palette.ink),
         ], vertical_alignment=ft.CrossAxisAlignment.START)
+
+    def _transactions(self, projection: DashboardProjection, palette: ThemePalette) -> ft.Control:
+        rows: list[ft.Control] = [
+            ft.Text("Recent transactions", size=16, color=palette.ink, weight=ft.FontWeight.W_700),
+        ]
+        for day, entries in groupby(projection.transactions[:self._transaction_limit], key=lambda item: item.local_date):
+            rows.append(ft.Container(
+                padding=ft.Padding.only(top=6),
+                content=ft.Text(f"{day:%a, %d %b}", size=12, color=palette.ink_muted, weight=ft.FontWeight.W_600),
+            ))
+            rows.extend(self._entry(item, palette) for item in entries)
+        if not projection.transactions:
+            rows.append(ft.Text("No transactions in this period.", size=13, color=palette.ink_muted))
+        if len(projection.transactions) > self._transaction_limit:
+            rows.append(ft.TextButton("Show more", on_click=self._action(self._show_more)))
+        return build_card(ft.Column(rows, spacing=10, tight=True), palette)
+
+    def _toggle_details(self, _event) -> None:
+        self._show_details = not self._show_details
+        self._render()
+
+    def _data_details(
+        self, palette: ThemePalette, projection: DashboardProjection | None, currency: str, *, empty: bool,
+    ) -> list[ft.Control]:
+        personal = self._scope == REVOLUT_SCOPE
+        label = "Data sources"
+        if personal and self._tracking is not None:
+            label = "Data sources and tracking"
+        elif not personal:
+            label = "About sample data"
+        icon = ft.Icons.EXPAND_LESS if self._show_details else ft.Icons.EXPAND_MORE
+        heading = ft.ListTile(
+            title=ft.Text(label, size=14, color=palette.ink, weight=ft.FontWeight.W_600),
+            trailing=ft.Icon(icon, color=palette.ink_muted, size=20),
+            content_padding=ft.Padding.symmetric(horizontal=14),
+            dense=True,
+            on_click=self._action(self._toggle_details),
+        )
+        details: list[ft.Control] = []
+        if self._show_details:
+            if projection is not None and projection.complete:
+                coverage = "Charts use imported statements. Some days may be missing." if personal else "This view uses example transactions."
+                details.extend([
+                    ft.Text(coverage, color=palette.ink_muted, size=13),
+                    ft.Text("Categories are estimated from merchant names.", color=palette.ink_muted, size=13),
+                ])
+                for name, amount in (
+                    ("Purchase fees", projection.fee_minor),
+                    ("Refunds", projection.refund_minor),
+                    ("Provisional spending", projection.provisional_minor),
+                ):
+                    if amount:
+                        details.append(ft.Row([
+                            ft.Text(name, expand=True, size=13, color=palette.ink_muted),
+                            ft.Text(format_money(amount, currency), size=13, color=palette.ink),
+                        ]))
+            if personal:
+                actions = []
+                if not empty:
+                    actions.append(ft.TextButton("Import statement", on_click=self._open_import))
+                if self._on_open_statements is not None:
+                    actions.append(ft.TextButton("Saved statements", on_click=self._open_saved))
+                actions.append(ft.TextButton(
+                    "Refresh spending", on_click=self._action(lambda _: self._request_view()), disabled=self._loading,
+                ))
+                details.append(self._row(actions))
+            elif projection is not None and not projection.complete:
+                details.append(ft.TextButton("Refresh sample", on_click=self._action(lambda _: self._request_view())))
+        panel = [heading]
+        if details:
+            panel.append(ft.Container(
+                padding=ft.Padding.only(left=14, right=14, bottom=12),
+                content=ft.Column(details, spacing=6, tight=True),
+            ))
+        controls: list[ft.Control] = [build_card(ft.Column(panel, spacing=0, tight=True), palette, padding=0)]
+        if personal and self._show_details and self._tracking is not None:
+            controls.append(self._tracking.control)
+        return controls
+
+    def _empty_state(self, palette: ThemePalette) -> ft.Control:
+        return build_card(ft.Column([
+            ft.Text("No statements yet", size=18, color=palette.ink, weight=ft.FontWeight.W_700),
+            ft.Text("Import a Revolut CSV to see your spending.", size=14, color=palette.ink_muted),
+            build_pill_button("Import statement", palette, on_click=self._open_import),
+        ], spacing=12, tight=True), palette)
 
     def _render(self) -> None:
         palette = self._get_palette()
         if self._ledger is None:
             self.control.controls = [
                 ft.Text("Spending is unavailable on this installation.", color=palette.ink_muted),
-                self._chip("Import statement", palette, self._open_import),
+                build_pill_button("Import statement", palette, on_click=self._open_import),
             ]
             self._update()
             return
 
-        scope = self._scope
-        controls: list[ft.Control] = [
-            self._row([
-                self._chip("Sample data", palette, lambda _: self._select_scope(DEMO_SCOPE), selected=scope == DEMO_SCOPE),
-                self._chip("My spending", palette, lambda _: self._select_scope(REVOLUT_SCOPE), selected=scope == REVOLUT_SCOPE),
-            ]),
-            *self._period_controls(palette),
-        ]
+        controls = self._period_controls(palette)
+        view = self._view
         if self._notice:
             controls.append(ft.Text(self._notice, color=palette.ink_muted, size=13))
-        view = self._view
+            if view is None and not self._loading:
+                controls.append(self._row([
+                    ft.TextButton("Try again", on_click=self._action(lambda _: self._request_view())),
+                ]))
         if self._loading:
             controls.append(ft.Text("Loading spending…", color=palette.ink_muted, size=13))
-        if view is not None:
-            currency = self._currency or "HUF"
+        empty = (view is not None and self._scope == REVOLUT_SCOPE
+                 and not self._has_statements and view.statement.read_complete)
+        if empty:
+            controls.append(self._empty_state(palette))
+        projection = None
+        currency = self._currency or "HUF"
+        if view is not None and not empty:
             currencies = sorted({item.currency for item in view.transactions})
-            if len(currencies) > 1:
-                controls.append(self._row([
-                    self._chip(code, palette, lambda _e, value=code: self._select_currency(value), selected=code == currency)
-                    for code in currencies
-                ]))
             projection = dashboard_projection(view, currency)
-            controls.append(self._hero(projection, currency, palette))
-            note = ("Spending is from saved statements. Bank coverage may have gaps."
-                    if projection.complete else "Statement data is unavailable for this period.")
-            controls.append(ft.Text(note, color=palette.ink_muted, size=11))
-            chart_choices = self._row([
-                self._chip("Daily", palette, lambda _: self._select_chart("daily"), selected=self._chart == "daily"),
-                self._chip("Categories", palette, lambda _: self._select_chart("categories"), selected=self._chart == "categories"),
+            controls.append(self._summary(projection, currency, currencies, palette))
+            chart_options = [("daily", "Daily"), ("categories", "Categories")]
+            chart_heading = ft.Row([
+                ft.Text("Spending breakdown", expand=True, size=16, weight=ft.FontWeight.W_700, color=palette.ink),
+                self._menu(dict(chart_options)[self._chart], palette, chart_options, self._chart, self._select_chart),
             ])
             chart = (self._daily_chart(projection, currency, palette) if self._chart == "daily"
                      else self._category_chart(projection, currency, palette))
-            controls.append(build_card(ft.Column([chart_choices, *chart], spacing=8, tight=True), palette, padding=12))
-            recent = [
-                ft.Text("Recent transactions", size=15, color=palette.ink, weight=ft.FontWeight.W_800),
-                *(self._entry(item, palette) for item in projection.transactions[:self._transaction_limit]),
-            ]
-            if not projection.transactions:
-                recent.append(ft.Text("No saved transactions in this period.", size=13, color=palette.ink_muted))
-            if len(projection.transactions) > self._transaction_limit:
-                recent.append(ft.TextButton("Show more transactions", on_click=self._action(self._show_more)))
-            controls.append(build_card(ft.Column(recent, spacing=9, tight=True), palette, padding=12))
-
-        actions = [self._chip("Import statement", palette, self._open_import)]
-        if self._on_open_statements is not None:
-            actions.append(self._chip("Saved statements", palette, self._open_saved))
-        actions.append(ft.TextButton("Refresh spending", on_click=self._action(lambda _: self._request_view()), disabled=self._loading))
-        controls.append(self._row(actions))
-        if self._tracking is not None:
-            # Give an active native tracking session an always-visible stop control near the overview.
-            tracking_index = next((index + 1 for index, control in enumerate(controls)
-                                   if isinstance(control, ft.Container)), len(controls))
-            controls.insert(tracking_index, self._tracking.control)
+            controls.append(build_card(ft.Column([chart_heading, *chart], spacing=8, tight=True), palette))
+        if self._scope == REVOLUT_SCOPE or projection is not None:
+            controls.extend(self._data_details(palette, projection, currency, empty=empty))
+        if projection is not None:
+            controls.append(self._transactions(projection, palette))
         self.control.controls = controls
         self._update()
 

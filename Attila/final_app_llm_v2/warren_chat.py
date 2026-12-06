@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
+from textwrap import shorten
 from urllib.parse import urlsplit
 
 try:
@@ -29,22 +30,20 @@ except ImportError:
 
 STARTER_PROMPTS = (
     (
-        "Find me deals",
-        "Find current deals near me for [shopping list]. Show the store, price, and offer dates.",
+        "Find deals",
+        "Find current deals near me for [shopping list]. Include stores, prices and dates.",
     ),
     (
-        "Find a cheaper alternative",
-        "Find a cheaper alternative near me to [product]. Compare equivalent sizes or unit prices.",
+        "Compare prices",
+        "What's cheaper than [product] near me? Compare unit prices.",
     ),
     (
         "Find free food",
-        "Find public events near me this weekend that explicitly offer free food. "
-        "Check whether entry is free and show the date, venue, and any registration requirements.",
+        "Which public events near me have free food this weekend? Where and when, and do I need to register or pay to enter?",
     ),
     (
-        "Analyze me",
-        "Analyze my habits over the [time period]. Give me 3 brief insights based on my spending, "
-        "schedule, and health data, then ask if I would like to discuss any of them further.",
+        "Analyze my habits",
+        "What are three things my spending, calendar and health data show about the [time period]?",
     ),
 )
 SEARCH_HISTORY_SECONDS = 730 * 24 * 60 * 60
@@ -77,7 +76,17 @@ class ChatError(RuntimeError):
 
 def chat_title(prompt: str) -> str:
     title = " ".join(prompt.split())
-    return title if len(title) <= 64 else title[:61] + "…"
+    folded = title.casefold()
+    if folded.startswith(("what are three things my spending", "analyze my habits over")):
+        return "Habit analysis"
+    if folded.startswith(("find deals near me for", "find current deals near me for")):
+        return "Nearby deals"
+    if folded.startswith(("which public events near me have free food", "find public events near me this weekend")):
+        return "Free food nearby"
+    compact = shorten(title, width=34, placeholder="…")
+    if compact == "…":
+        return f"{title[:33]}…"
+    return compact or "Warren Chat"
 
 
 class ChatStore:

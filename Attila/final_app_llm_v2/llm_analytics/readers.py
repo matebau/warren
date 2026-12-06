@@ -219,12 +219,14 @@ def _read_legacy_json_statements(storage_root: Path) -> list[FinanceTx]:
     return rows
 
 
-def load_finance_observations(storage_root: Path) -> list[FinanceTx]:
+def load_finance_observations(storage_root: Path, *, include_sample: bool = True) -> list[FinanceTx]:
     """Read transactions across ALL finance SQLite stores (personal + synthetic fallback) & legacy JSON."""
     all_rows: list[FinanceTx] = []
     seen_keys: set[tuple[str, str, int, str]] = set()
 
     for db_path in _list_finance_dbs(storage_root):
+        if not include_sample and any(label in db_path.stem.lower() for label in ("synthetic", "demo")):
+            continue
         db_rows = _read_finance_db(db_path)
         for tx in db_rows:
             dedup_key = (tx.started_local, tx.merchant, tx.signed_minor, tx.currency)
@@ -379,13 +381,13 @@ def _find_health_db(storage_root: Path) -> Path | None:
     return None
 
 
-def load_health_days(storage_root: Path) -> dict[date, HealthDay]:
+def load_health_days(storage_root: Path, *, include_sample: bool = True) -> dict[date, HealthDay]:
     """Read daily aggregates and derived_sleep from warren_health_connect SQLite cache.
 
     Strictly preserves None for missing readings (never replaces NULL with 0).
     """
-    db_path = _find_health_db(storage_root)
-    if db_path is None:
+    db_path = _find_health_db(storage_root) if include_sample else storage_root / "toolbox-history-v1.sqlite3"
+    if db_path is None or not db_path.is_file():
         return {}
 
     steps_by_day: dict[date, int | None] = {}

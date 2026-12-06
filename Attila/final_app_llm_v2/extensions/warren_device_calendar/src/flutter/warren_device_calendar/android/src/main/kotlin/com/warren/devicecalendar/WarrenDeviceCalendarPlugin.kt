@@ -133,10 +133,8 @@ class WarrenDeviceCalendarPlugin : FlutterPlugin, ActivityAware {
         }
     }
 
-    private fun matchesEmailFilter(filterEmail: String, accountName: String, displayName: String): Boolean {
-        if (filterEmail.isEmpty()) return true
-        return accountName.equals(filterEmail, ignoreCase = true) ||
-            displayName.equals(filterEmail, ignoreCase = true)
+    private fun matchesEmailFilter(filterEmail: String, accountName: String): Boolean {
+        return filterEmail.isEmpty() || accountName.equals(filterEmail, ignoreCase = true)
     }
 
     private fun queryDeviceEvents(startMs: Long, endMs: Long, accountEmail: String = ""): Map<String, Any> {
@@ -160,7 +158,7 @@ class WarrenDeviceCalendarPlugin : FlutterPlugin, ActivityAware {
                 val displayName = cursor.getString(1)?.trim().orEmpty()
                 val accountName = cursor.getString(2)?.trim().orEmpty()
                 accountsByCalendarId[cursor.getLong(0)] = accountName
-                if (!matchesEmailFilter(accountEmail, accountName, displayName)) {
+                if (!matchesEmailFilter(accountEmail, accountName)) {
                     continue
                 }
                 val label = when {
@@ -201,7 +199,7 @@ class WarrenDeviceCalendarPlugin : FlutterPlugin, ActivityAware {
                 }
                 val calName = cursor.getString(6)?.trim().orEmpty()
                 val accountName = accountsByCalendarId[cursor.getLong(8)].orEmpty()
-                if (!matchesEmailFilter(accountEmail, accountName, calName)) {
+                if (!matchesEmailFilter(accountEmail, accountName)) {
                     continue
                 }
                 val eventId = cursor.getLong(0)

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -14,7 +16,7 @@ APP_ROOT = Path(__file__).resolve().parent.parent
 if str(APP_ROOT) not in sys.path:
     sys.path.insert(0, str(APP_ROOT))
 
-from calendar_sync import CalendarConfig, CalendarStore, parse_ics_text
+from calendar_sync import CalendarConfig, CalendarStore, local_tz, parse_ics_text
 from calendar_view import create_calendar_view
 from chat_view import create_chat_view
 from finance_host_view import FinanceHostController
@@ -85,23 +87,19 @@ class TestUiLayoutSafety(unittest.TestCase):
 
                 # 1) Home view
                 snap = HomeSnapshot(
-                    receipt_count=3,
-                    statement_count=1,
-                    today_events_count=2,
-                    total_calendar_events=14,
-                    best_free_window="14:00–17:30",
-                    health_status="Ready",
-                    health_subtext="Health Connect",
-                    finance_status="Ready",
-                    finance_subtext="Ledger & Alerts",
-                    ai_ready=True,
-                    ai_model_label="Gemini 2.5 Flash",
+                    has_calendar=True,
+                    next_event="Project meeting",
+                    next_event_time="12:00–13:00",
+                    free_window="14:00–17:30",
+                    health="4,800 steps",
+                    spending="8,200 HUF",
                 )
                 home_ctrl, rebuild_home = create_home_view(get_pal, lambda: snap, _noop, is_android=True)
                 rebuild_home()
                 home_texts = self._assert_layout_safe(home_ctrl)
-                self.assertIn("TODAY'S PATTERN", home_texts)
-                self.assertIn("Open Warren Chat", home_texts)
+                self.assertIn("Today", home_texts)
+                self.assertIn("Ask Warren", home_texts)
+                self.assertIn("Scan receipt", home_texts)
 
                 # 2) Calendar view (empty & populated)
                 cal_store = CalendarStore(tmp_path / "calendar.sqlite3")
@@ -118,10 +116,11 @@ class TestUiLayoutSafety(unittest.TestCase):
                 )
                 reload_cal()
                 empty_texts = self._assert_layout_safe(cal_ctrl)
-                self.assertIn("Connect Phone Calendar", empty_texts)
+                self.assertIn("Connect calendar", empty_texts)
 
                 cal_cfg = CalendarConfig(use_device_calendar=True)
-                cal_store.replace_events(parse_ics_text(SAMPLE_ICS, source="phone"))
+                ics = SAMPLE_ICS.replace("20261206", datetime.now(local_tz()).strftime("%Y%m%d"))
+                cal_store.replace_events(parse_ics_text(ics, source="phone"))
                 reload_cal("Synced 1 event")
                 pop_texts = self._assert_layout_safe(cal_ctrl)
                 self.assertIn("Projekt megbeszélés", pop_texts)
@@ -146,7 +145,7 @@ class TestUiLayoutSafety(unittest.TestCase):
                 refresh_chat()
                 chat_texts = self._assert_layout_safe(chat_ctrl)
                 self._assert_layout_safe(chat_header)
-                self.assertIn("WARREN AI", chat_texts)
+                self.assertIn("What would you like to ask?", chat_texts)
 
 
 def _run_coro(coro):
@@ -185,11 +184,54 @@ class TestFullAppBootAndDrawer(unittest.TestCase):
                     _run_coro(page.drawer.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=idx))))
                     self.assertEqual(page.drawer.selected_index, idx)
 
-                # Toggle Light -> Dark -> Light via AppBar button (currently on Profile idx=6)
-                _run_coro(page.appbar.actions[0].on_click(None))
+                root = page.add.call_args.args[0]
+                profile = root.content.controls[0].content.content.content
+                switch = next(control for control in profile.controls if isinstance(control, ft.Switch))
+                self.assertEqual(page.appbar.actions, [])
+                _run_coro(switch.on_change(SimpleNamespace(control=SimpleNamespace(value=True))))
                 self.assertEqual(page.theme_mode, ft.ThemeMode.DARK)
-                _run_coro(page.appbar.actions[0].on_click(None))
+                for idx in range(7):
+                    _run_coro(page.drawer.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=idx))))
+                    self.assertEqual(page.drawer.selected_index, idx)
+                _run_coro(switch.on_change(SimpleNamespace(control=SimpleNamespace(value=False))))
                 self.assertEqual(page.theme_mode, ft.ThemeMode.LIGHT)
+
+
+class TestCalendarProfile(unittest.IsolatedAsyncioTestCase):
+    async def test_sync_now_keeps_the_selected_account(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, patch
+        import main
+
+        page = MagicMock(spec=ft.Page)
+        page.platform = ft.PagePlatform.ANDROID
+        page.views = [ft.View()]
+        page.close_drawer = AsyncMock()
+        device = SimpleNamespace(
+            request_permission=AsyncMock(return_value="granted"),
+            read_events=AsyncMock(return_value={"status": "ok", "events": []}),
+        )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(os.environ, {"FLET_APP_STORAGE_DATA": tmp}),
+            patch.object(main, "fss", None),
+            patch.object(main, "DeviceCalendar", return_value=device),
+        ):
+            await main.main(page)
+            await page.drawer.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=6)))
+            root = page.add.call_args.args[0]
+            profile = root.content.controls[0].content.content.content
+            connect = profile.controls[-1].controls[0]
+            await connect.on_click(None)
+            chooser = page.show_dialog.call_args.args[0]
+            chooser.content.controls[0].value = "selected@example.com"
+            await chooser.actions[-1].on_click(None)
+            self.assertEqual(connect.content, "Sync now")
+            await connect.on_click(None)
+            self.assertEqual(
+                [call.kwargs["account_email"] for call in device.read_events.await_args_list],
+                ["selected@example.com", "selected@example.com"],
+            )
 
 
 if __name__ == "__main__":

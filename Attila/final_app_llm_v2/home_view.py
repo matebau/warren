@@ -1,4 +1,4 @@
-"""Security Print 'Home' landing screen for Warren Android."""
+"""Warren home screen."""
 
 from __future__ import annotations
 
@@ -9,32 +9,18 @@ from datetime import datetime
 import flet as ft
 
 from calendar_sync import local_tz
-from theme import (
-    ThemePalette,
-    build_badge,
-    build_card,
-    build_hero_card,
-    build_kpi_tile,
-    build_pill_button,
-)
+from theme import ThemePalette, build_card, build_pill_button
 
 
 @dataclass(frozen=True, slots=True)
 class HomeSnapshot:
-    receipt_count: int
-    statement_count: int
-    today_events_count: int
-    total_calendar_events: int
-    best_free_window: str
-    health_status: str
-    health_subtext: str
-    finance_status: str
-    finance_subtext: str
-    ai_ready: bool
-    ai_model_label: str
-    spend_7d_text: str = ""
-    spend_subtext: str = ""
-    pattern_highlight: str = ""
+    has_calendar: bool = False
+    next_event: str = ""
+    next_event_time: str = ""
+    free_window: str = ""
+    spending: str = ""
+    health: str = ""
+    health_detail: str = ""
 
 
 def create_home_view(
@@ -43,210 +29,95 @@ def create_home_view(
     on_navigate: Callable[[int], Awaitable[None]],
     *,
     is_android: bool = False,
+    on_scan: Callable[[object], Awaitable[None]] | None = None,
 ) -> tuple[ft.Column, Callable[[], None]]:
-    """Build Warren's Security Print starting screen ('Today's Pattern')."""
-    body = ft.Column(spacing=14, scroll=ft.ScrollMode.AUTO, expand=True)
+    body = ft.Column(
+        spacing=12, scroll=ft.ScrollMode.AUTO, expand=True,
+        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+    )
 
-    async def _go(section_index: int) -> None:
-        await on_navigate(section_index)
+    def navigate(section_index: int):
+        async def handler(_event) -> None:
+            await on_navigate(section_index)
 
-    def _nav_handler(section_index: int):
-        async def _handler(_e) -> None:
-            await _go(section_index)
-
-        return _handler
+        return handler
 
     def rebuild() -> None:
         pal = get_palette()
         snap = get_snapshot()
-        today_label = datetime.now(local_tz()).strftime("%A, %b %d")
-
-        if snap.pattern_highlight:
-            pattern_line = snap.pattern_highlight
-        elif snap.today_events_count > 0:
-            pattern_line = (
-                f"{snap.today_events_count} event{'s' if snap.today_events_count != 1 else ''} today · "
-                f"Best free window: {snap.best_free_window}"
-            )
-        elif snap.total_calendar_events > 0:
-            pattern_line = f"Clear schedule today · {snap.total_calendar_events} synced events on device."
+        now = datetime.now(local_tz())
+        schedule = []
+        if snap.next_event:
+            schedule.append(ft.Text(snap.next_event, size=17, weight=ft.FontWeight.W_600, color=pal.ink))
+            if snap.next_event_time:
+                schedule.append(ft.Text(snap.next_event_time, size=13, color=pal.ink_muted))
         else:
-            pattern_line = (
-                "Connect your phone calendar, Health Connect, or import receipts/Revolut CSV to read your daily pattern."
+            summary = "No upcoming events today" if snap.has_calendar else "Add a calendar to see your schedule"
+            schedule.append(ft.Text(summary, size=14, color=pal.ink_muted))
+        if snap.free_window:
+            schedule.append(ft.Text(f"Next free window · {snap.free_window}", size=14, color=pal.ink))
+        schedule.append(build_pill_button(
+            "View calendar" if snap.has_calendar else "Connect calendar", pal,
+            variant="subtle", on_click=navigate(3),
+        ))
+
+        def metric(label: str, value: str, detail: str, section: int, icon: ft.IconData) -> ft.Container:
+            card = build_card(
+                ft.Row(
+                    [
+                        ft.Icon(icon, color=pal.ink_muted, size=20),
+                        ft.Column(
+                            [
+                                ft.Text(label, size=13, color=pal.ink_muted),
+                                ft.Text(value, size=16, weight=ft.FontWeight.W_600, color=pal.ink),
+                                ft.Text(detail, size=13, color=pal.ink_muted, visible=bool(detail)),
+                            ],
+                            expand=True,
+                            spacing=3,
+                        ),
+                        ft.Icon(ft.Icons.CHEVRON_RIGHT, color=pal.ink_muted, size=20),
+                    ],
+                    spacing=12,
+                ),
+                pal,
             )
+            card.on_click = navigate(section)
+            return card
 
-        hero = build_hero_card(
-            ft.Column(
-                [
-                    ft.Row(
-                        [
-                            build_badge("TODAY'S PATTERN", pal, tone="lime"),
-                            ft.Text(today_label, size=12, color=pal.on_intaglio),
-                        ],
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    ),
-                    ft.Text(
-                        "EVERY DAY LEAVES A PATTERN.\nWARREN READS IT.",
-                        size=20,
-                        weight=ft.FontWeight.W_800,
-                        color=pal.on_intaglio,
-                    ),
-                    ft.Text(pattern_line, size=13, color=pal.on_intaglio),
-                    ft.Row(
-                        [
-                            build_pill_button(
-                                "Open Warren Chat",
-                                pal,
-                                icon=ft.Icons.AUTO_AWESOME,
-                                variant="lime",
-                                on_click=_nav_handler(5),
-                                expand=True,
-                            )
-                        ]
-                    ),
-                ],
-                spacing=10,
-                tight=True,
+        body.controls = [
+            build_card(
+                ft.Column(
+                    [
+                        ft.Text("Today", size=22, weight=ft.FontWeight.W_700, color=pal.ink),
+                        ft.Text(f"{now:%A}, {now.day} {now:%B}", size=13, color=pal.ink_muted),
+                        ft.Divider(height=12, color=pal.line),
+                        *schedule,
+                    ],
+                    spacing=6,
+                ),
+                pal,
             ),
-            pal,
-        )
-
-        # 2x2 compact KPI grid (real analytics when available, zero stale PDF wording)
-        if snap.spend_7d_text:
-            spend_label = "7-Day Spend"
-            spend_val = snap.spend_7d_text
-            spend_sub = snap.spend_subtext or f"{snap.receipt_count} rec · {snap.statement_count} csv"
-        else:
-            spend_label = "Imports"
-            spend_val = f"{snap.receipt_count} rec · {snap.statement_count} csv"
-            spend_sub = "Receipts & Revolut"
-        cal_val = f"{snap.today_events_count} today" if snap.total_calendar_events else "Not synced"
-        cal_sub = snap.best_free_window if snap.total_calendar_events else "Tap to connect"
-
-        kpi_row_1 = ft.Row(
-            [
-                build_kpi_tile(
-                    spend_label,
-                    spend_val,
-                    spend_sub,
-                    pal,
-                    accent=pal.intaglio,
-                    on_click=_nav_handler(1),
-                ),
-                build_kpi_tile(
-                    "Calendar",
-                    cal_val,
-                    cal_sub,
-                    pal,
-                    accent=pal.teal_ink if snap.total_calendar_events else pal.ink_muted,
-                    on_click=_nav_handler(3),
-                ),
-            ],
-            spacing=10,
-        )
-        kpi_row_2 = ft.Row(
-            [
-                build_kpi_tile(
-                    "Health",
-                    snap.health_status,
-                    snap.health_subtext,
-                    pal,
-                    accent=pal.teal_ink,
-                    on_click=_nav_handler(4),
-                ),
-                build_kpi_tile(
-                    "Finance",
-                    snap.finance_status,
-                    snap.finance_subtext,
-                    pal,
-                    accent=pal.intaglio,
-                    on_click=_nav_handler(2),
-                ),
-            ],
-            spacing=10,
-        )
-
-        quick_actions = build_card(
-            ft.Column(
-                [
-                    ft.Text("QUICK ACTIONS", size=11, weight=ft.FontWeight.W_700, color=pal.ink_muted),
-                    ft.Row(
-                        [
-                            build_pill_button(
-                                "Scan receipt" if is_android else "Upload receipt",
-                                pal,
-                                icon=ft.Icons.CAMERA_ALT_OUTLINED if is_android else ft.Icons.UPLOAD_FILE,
-                                variant="primary",
-                                height=42,
-                                on_click=_nav_handler(1),
-                            ),
-                            build_pill_button(
-                                "Calendar",
-                                pal,
-                                icon=ft.Icons.CALENDAR_MONTH,
-                                variant="outline",
-                                height=42,
-                                on_click=_nav_handler(3),
-                            ),
-                            build_pill_button(
-                                "Health",
-                                pal,
-                                icon=ft.Icons.MONITOR_HEART_OUTLINED,
-                                variant="outline",
-                                height=42,
-                                on_click=_nav_handler(4),
-                            ),
-                            build_pill_button(
-                                "Finance",
-                                pal,
-                                icon=ft.Icons.ACCOUNT_BALANCE_WALLET_OUTLINED,
-                                variant="outline",
-                                height=42,
-                                on_click=_nav_handler(2),
-                            ),
-                        ],
-                        wrap=True,
-                        spacing=8,
-                        run_spacing=8,
-                    ),
-                ],
-                spacing=10,
-                tight=True,
-            ),
-            pal,
-        )
-
-        ai_badge = build_badge("API Ready" if snap.ai_ready else "Set API Key", pal, tone="teal" if snap.ai_ready else "outline")
-        status_card = build_card(
             ft.Row(
                 [
-                    ft.Column(
-                        [
-                            ft.Text("AI Engine & Settings", size=14, weight=ft.FontWeight.W_700, color=pal.ink),
-                            ft.Text(
-                                f"Model: {snap.ai_model_label} · Theme: {pal.mode.title()}",
-                                size=12,
-                                color=pal.ink_muted,
-                                max_lines=1,
-                                overflow=ft.TextOverflow.ELLIPSIS,
-                            ),
-                        ],
-                        spacing=2,
-                        expand=True,
+                    build_pill_button(
+                        "Scan receipt" if is_android else "Choose photo",
+                        pal, icon=ft.Icons.CAMERA_ALT_OUTLINED if is_android else ft.Icons.PHOTO_LIBRARY_OUTLINED,
+                        variant="primary", on_click=on_scan or navigate(1),
                     ),
-                    ai_badge,
+                    build_pill_button(
+                        "Ask Warren", pal, icon=ft.Icons.AUTO_AWESOME_OUTLINED,
+                        variant="outline", on_click=navigate(5),
+                    ),
                 ],
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                wrap=True,
+                spacing=8,
+                run_spacing=8,
             ),
-            pal,
-            padding=14,
-            radius=16,
-            tinted=False,
-        )
-        status_card.on_click = _nav_handler(6)
-
-        body.controls = [hero, kpi_row_1, kpi_row_2, quick_actions, status_card]
+            metric("Spending · Last 7 days", snap.spending or "No spending recorded", "", 2,
+                   ft.Icons.ACCOUNT_BALANCE_WALLET_OUTLINED),
+            metric("Health", snap.health or "No recent health data", snap.health_detail, 4,
+                   ft.Icons.MONITOR_HEART_OUTLINED),
+        ]
 
     rebuild()
     return body, rebuild

@@ -29,10 +29,11 @@ class CalendarConfig:
     email: str = ""
     ics_url: str = ""
     access_token: str = ""
+    file_name: str = ""
 
     @property
     def is_configured(self) -> bool:
-        return bool(self.use_device_calendar or self.ics_url.strip() or self.access_token.strip())
+        return bool(self.use_device_calendar or self.ics_url.strip() or self.access_token.strip() or self.file_name)
 
     @property
     def mode_label(self) -> str:
@@ -44,6 +45,8 @@ class CalendarConfig:
             return "iCal link"
         if self.access_token.strip():
             return "Google token"
+        if self.file_name:
+            return self.file_name
         return "Not connected"
 
 
@@ -504,9 +507,8 @@ def parse_device_calendar_payload(
             continue
         cal_name = str(item.get("calendar_name") or "").strip()
         acct_name = str(item.get("account_name") or "").strip()
-        if email_filter and (acct_name or cal_name):
-            if email_filter not in {acct_name.lower(), cal_name.lower()}:
-                continue
+        if email_filter and email_filter != acct_name.lower():
+            continue
         try:
             start_ms = int(item["start_ms"])
             end_ms = int(item.get("end_ms") or (start_ms + 3600_000))

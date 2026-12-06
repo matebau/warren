@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-from datetime import datetime
+from collections import defaultdict
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import flet as ft
@@ -50,7 +51,7 @@ except ImportError:
 
 try:
     from statement_import import StatementStore
-    from revolut_statement_flow import REVOLUT_SCOPE, import_revolut_statement
+    from revolut_statement_flow import import_revolut_statement
     from statement_history_view import open_revolut_history
 except ImportError:
     StatementStore = None  # type: ignore[assignment,misc]
@@ -68,20 +69,19 @@ from calendar_sync import (
 from calendar_view import create_calendar_view
 from chat_view import create_chat_view
 from finance_host_view import FinanceHostController
-from gemini_models import DEFAULT_CHAT_MODEL, GeminiModel, list_available_models, model_label
+from gemini_models import GeminiModel, list_available_models
 from health_host_view import HealthHostController
 from home_view import HomeSnapshot, create_home_view
-from llm_analytics.analytics_engine import build_analytics_snapshot
+from llm_analytics.readers import load_finance_observations, load_health_days, load_receipts
 from receipt_imports import ReceiptImports, ReceiptScan
 from receipt_view import receipt_card, receipt_details_dialog, receipt_total_text, saved_receipts_dialog
 from theme import (
     ThemePalette,
     apply_page_theme,
-    build_badge,
     build_brand_title,
     build_card,
     build_pill_button,
-    palette_for,
+    button_style,
 )
 from warren_chat import ChatStore
 
@@ -235,6 +235,7 @@ async def main(page: ft.Page) -> None:
             email=(await storage.get("calendar_email") or "").strip(),
             ics_url=(await storage.get("calendar_ics_url") or "").strip(),
             access_token=(await storage.get("calendar_access_token") or "").strip(),
+            file_name=(await storage.get("calendar_file_name") or "").strip(),
         )
     except Exception:
         calendar_config = CalendarConfig()
@@ -336,7 +337,7 @@ async def main(page: ft.Page) -> None:
             page.appbar.actions = chat_actions
         else:
             page.appbar.title = build_brand_title(section_name, current_palette)
-            page.appbar.actions = [theme_quick_button]
+            page.appbar.actions = []
         status.value = ""
         refresh()
 
@@ -346,15 +347,18 @@ async def main(page: ft.Page) -> None:
     async def _go_import() -> None:
         await navigate_to(1)
 
+    async def scan_from_home(event) -> None:
+        await _go_import()
+        await (open_camera(event) if android else choose_photo(event))
+
     health_host = HealthHostController(
         page, storage_root, get_palette, is_android=android, on_back_home=_go_home
     )
     async def open_saved_revolut(_event=None) -> None:
         if statement_store is None:
-            status.value = "Install the Warren finance extension to open saved Revolut statements."
-            refresh()
+            await open_saved_statements(_event)
             return
-        await open_revolut_history(page, statement_store)
+        await open_revolut_history(page, statement_store, on_open_legacy=open_saved_statements)
 
     finance_host = FinanceHostController(
         page, storage_root, file_picker, get_palette, is_android=android, on_open_import=_go_import,
@@ -362,83 +366,72 @@ async def main(page: ft.Page) -> None:
     )
 
     def build_home_snapshot() -> HomeSnapshot:
-        try:
-            receipt_count = sum(1 for _ in iter_saved_receipts(output_dir=output_dir))
-        except Exception:
-            receipt_count = 0
-        try:
-            statement_count = sum(1 for _ in iter_saved_statements(output_dir=statements_dir))
-        except Exception:
-            statement_count = 0
-        if statement_store is not None:
-            try:
-                statement_count += len(statement_store.list_import_batches(REVOLUT_SCOPE))
-            except (OSError, ValueError):
-                pass
+        now = datetime.now(local_tz())
+        today = now.date()
+        week_start = today - timedelta(days=6)
         try:
             all_events = calendar_store.load_events()
         except Exception:
             all_events = []
-        today = datetime.now(local_tz()).date()
-        today_events = [ev for ev in all_events if ev.start.date() == today]
-        slots = compute_free_slots(today_events, today, min_minutes=45)
-        if slots:
-            best = max(slots, key=lambda s: s.duration_minutes)
-            best_window = f"{best.start.strftime('%H:%M')}–{best.end.strftime('%H:%M')}"
-        else:
-            best_window = "Open day" if not today_events else "Fully booked"
-        h_stat, h_sub = health_host.summary_text()
-        f_stat, f_sub = finance_host.summary_text()
-        spend_7d_text = ""
-        spend_subtext = ""
-        pattern_highlight = ""
+        has_calendar = calendar_config.is_configured or bool(all_events)
+        today_events = [ev for ev in all_events if ev.start.date() <= today <= ev.end.date()]
+        upcoming = next((ev for ev in today_events if not ev.is_all_day and ev.start >= now), None)
+        if upcoming is None:
+            upcoming = next((ev for ev in today_events if ev.end > now and ev.is_all_day), None)
+        free_window = ""
+        if has_calendar:
+            for slot in compute_free_slots(today_events, today, min_minutes=45):
+                start = max(now, slot.start)
+                if slot.end - start >= timedelta(minutes=45):
+                    free_window = f"Until {slot.end:%H:%M}" if start == now else f"{start:%H:%M}–{slot.end:%H:%M}"
+                    break
+
+        spending = defaultdict(float)
         try:
-            analytics = build_analytics_snapshot(storage_root, as_of=today, persist_cache=False)
-            if analytics.spend_7d:
-                cur = analytics.primary_currency if analytics.primary_currency in analytics.spend_7d else next(iter(analytics.spend_7d))
-                amt = analytics.spend_7d[cur]
-                spend_7d_text = f"{round(amt):,} HUF" if cur == "HUF" else f"{amt:,.2f} {cur}"
-                if analytics.top_merchants_30d:
-                    spend_subtext = f"Top: {analytics.top_merchants_30d[0][0]}"
-            if analytics.total_purchases > 0:
-                f_stat = f"{analytics.total_purchases} tx"
-                f_sub = f"{analytics.finance_days_covered}d Revolut"
-            latest_health = next(
-                (r for r in reversed(analytics.daily_patterns) if r.steps is not None or r.sleep_hours is not None),
-                None,
-            )
-            if latest_health is not None:
-                if latest_health.sleep_hours is not None:
-                    h_stat = f"{latest_health.sleep_hours:.1f}h sleep"
-                elif latest_health.steps is not None:
-                    h_stat = f"{latest_health.steps:,} steps"
-                if latest_health.steps is not None and latest_health.sleep_hours is not None:
-                    h_sub = f"{latest_health.steps:,} steps"
-                else:
-                    h_sub = latest_health.day.strftime("%b %d")
-            sufficient_corr = next((c for c in analytics.correlations if c.sufficient), None)
-            if sufficient_corr is not None:
-                pattern_highlight = sufficient_corr.summary
-            elif spend_7d_text:
-                sched = f" · Free {best_window}" if all_events else ""
-                pattern_highlight = f"Last 7d spend: {spend_7d_text}{sched}"
-        except Exception:
+            transactions = load_finance_observations(storage_root, include_sample=False)
+            for tx in transactions:
+                if week_start <= tx.day <= today and tx.is_completed_outflow:
+                    spending[tx.currency] += tx.amount_major
+            first = transactions[0].day if transactions else None
+            last = transactions[-1].day if transactions else None
+            for receipt in load_receipts(storage_root):
+                if receipt.day is None or receipt.total is None or not week_start <= receipt.day <= today:
+                    continue
+                if first is None or last is None or not first <= receipt.day <= last:
+                    spending[receipt.currency] += receipt.total
+        except (OSError, OverflowError, TypeError, ValueError):
             pass
+        spend_text = " · ".join(f"{amount:,.2f} {currency}" for currency, amount in sorted(spending.items()))
+
+        health = ""
+        health_detail = ""
+        try:
+            health_days = load_health_days(storage_root, include_sample=False)
+        except (OSError, OverflowError, TypeError, ValueError):
+            health_days = {}
+        for day, reading in sorted(health_days.items(), reverse=True):
+            if not week_start <= day <= today:
+                continue
+            metrics = []
+            if reading.steps is not None:
+                metrics.append(f"{reading.steps:,} steps")
+            if reading.sleep_hours is not None:
+                hours, minutes = divmod(round(reading.sleep_hours * 60), 60)
+                metrics.append(f"{hours}h {minutes:02}m sleep")
+            if metrics:
+                health = " · ".join(metrics)
+                health_detail = "Today" if day == today else f"{day:%A}, {day.day} {day:%b}"
+                break
+
         return HomeSnapshot(
-            receipt_count=receipt_count,
-            statement_count=statement_count,
-            today_events_count=len(today_events),
-            total_calendar_events=len(all_events),
-            best_free_window=best_window,
-            health_status=h_stat,
-            health_subtext=h_sub,
-            finance_status=f_stat,
-            finance_subtext=f_sub,
-            ai_ready=bool(gemini_api_key()),
-            ai_model_label=model_label(DEFAULT_CHAT_MODEL),
-            spend_7d_text=spend_7d_text,
-            spend_subtext=spend_subtext,
-            pattern_highlight=pattern_highlight,
+            has_calendar=has_calendar,
+            next_event=upcoming.title if upcoming else "",
+            next_event_time=("All day" if upcoming.is_all_day else f"{upcoming.start:%H:%M}–{upcoming.end:%H:%M}")
+            if upcoming else "",
+            free_window=free_window,
+            spending=spend_text,
+            health=health,
+            health_detail=health_detail,
         )
 
     def refresh() -> None:
@@ -452,10 +445,8 @@ async def main(page: ft.Page) -> None:
 
         for control in (
             menu_button, gallery_button, camera_button, key_button, connect_calendar_button,
-            sync_email_calendar_button, calendar_email_field,
-            disconnect_calendar_button, import_calendar_button, receipts_button,
-            statement_button, statements_button, legacy_statements_button,
-            dark_mode_switch, theme_quick_button,
+            change_calendar_button, disconnect_calendar_button, receipts_button,
+            statement_button, statements_button, dark_mode_switch,
         ):
             control.disabled = busy or camera is not None
         for control in (
@@ -484,28 +475,19 @@ async def main(page: ft.Page) -> None:
             pass
         page.appbar.bgcolor = current_palette.paper
         menu_button.icon_color = current_palette.ink
-        theme_quick_button.icon = ft.Icons.LIGHT_MODE_OUTLINED if theme_mode == "dark" else ft.Icons.DARK_MODE_OUTLINED
-        theme_quick_button.icon_color = current_palette.ink
         review_preview.bgcolor = current_palette.paper_tint
         status.color = current_palette.ink_muted
         page.drawer.bgcolor = current_palette.paper
         page.drawer.indicator_color = current_palette.nav_indicator
-        primary_style = ft.ButtonStyle(
-            bgcolor=current_palette.intaglio,
-            color=current_palette.on_intaglio,
-            shape=ft.RoundedRectangleBorder(radius=999),
-        )
-        outline_style = ft.ButtonStyle(
-            color=current_palette.intaglio,
-            side=ft.BorderSide(1.5, current_palette.intaglio),
-            shape=ft.RoundedRectangleBorder(radius=999),
-        )
-        subtle_style = ft.ButtonStyle(color=current_palette.intaglio)
+        primary_style = button_style(current_palette, "primary")
+        outline_style = button_style(current_palette, "outline")
+        subtle_style = button_style(current_palette, "subtle")
         for btn in (connect_calendar_button, camera_button, capture_button, send_button):
             btn.style = primary_style
-        for btn in (key_button, sync_email_calendar_button, gallery_button, statement_button, cancel_camera_button, change_photo_button):
+        for btn in (key_button, statement_button, cancel_camera_button, change_photo_button):
             btn.style = outline_style
-        for btn in (disconnect_calendar_button, import_calendar_button, receipts_button, statements_button, legacy_statements_button):
+        gallery_button.style = outline_style if android else primary_style
+        for btn in (change_calendar_button, disconnect_calendar_button, receipts_button, statements_button):
             btn.style = subtle_style
         if active_section != 5:
             page.appbar.title = build_brand_title(SECTIONS[active_section][0], current_palette)
@@ -517,9 +499,6 @@ async def main(page: ft.Page) -> None:
         reload_calendar()
         refresh_chat_model()
         refresh()
-
-    async def toggle_theme_quick(_event) -> None:
-        await set_theme_mode("light" if theme_mode == "dark" else "dark")
 
     async def on_dark_mode_switch(event) -> None:
         await set_theme_mode("dark" if bool(event.control.value) else "light")
@@ -785,22 +764,24 @@ async def main(page: ft.Page) -> None:
         )
 
     def _update_profile_calendar_ui() -> None:
-        if calendar_config.use_device_calendar and calendar_config.email.strip():
-            calendar_summary.value = f"Phone calendar connected (only {calendar_config.email.strip()})."
-            connect_calendar_button.content = "Sync All Phone Calendars"
-            disconnect_calendar_button.visible = True
-        elif calendar_config.use_device_calendar:
-            calendar_summary.value = "Phone calendar connected (all calendars synced on your phone)."
-            connect_calendar_button.content = "Sync All Phone Calendars"
-            disconnect_calendar_button.visible = True
-        elif calendar_config.is_configured:
-            calendar_summary.value = f"Connected via {calendar_config.mode_label}."
-            connect_calendar_button.content = "Connect Phone Calendar"
-            disconnect_calendar_button.visible = True
+        configured = calendar_config.is_configured
+        legacy_import = False
+        if not configured:
+            try:
+                legacy_import = bool(calendar_store.load_events())
+            except Exception:
+                pass
+        if calendar_config.use_device_calendar:
+            calendar_summary.value = calendar_config.email or "All phone calendars"
+        elif configured:
+            calendar_summary.value = calendar_config.mode_label
+        elif legacy_import:
+            calendar_summary.value = "Imported calendar"
         else:
-            calendar_summary.value = "Tap once to import all phone calendars, or filter by a single email below."
-            connect_calendar_button.content = "Connect Phone Calendar"
-            disconnect_calendar_button.visible = False
+            calendar_summary.value = "No calendar connected"
+        connect_calendar_button.visible = not (calendar_config.file_name or legacy_import)
+        connect_calendar_button.content = "Sync now" if configured else "Connect calendar"
+        change_calendar_button.visible = disconnect_calendar_button.visible = configured or legacy_import
 
     async def _persist_calendar_config(new_cfg: CalendarConfig) -> None:
         nonlocal calendar_config
@@ -809,13 +790,13 @@ async def main(page: ft.Page) -> None:
             ("calendar_email", new_cfg.email),
             ("calendar_ics_url", new_cfg.ics_url),
             ("calendar_access_token", new_cfg.access_token),
+            ("calendar_file_name", new_cfg.file_name),
         ):
             if val:
                 await storage.set(key, val)
             else:
                 await storage.remove(key)
         calendar_config = new_cfg
-        calendar_email_field.value = new_cfg.email
         _update_profile_calendar_ui()
         rebuild_home()
 
@@ -825,25 +806,17 @@ async def main(page: ft.Page) -> None:
             return
         cleaned_email = target_email.strip()
         if device_calendar is None:
-            scope_note = f" for {cleaned_email}" if cleaned_email else ""
-            status.value = (
-                f"Phone calendar 1-tap connect{scope_note} is available on Android. "
-                "Use 'Import .ics file or link' on desktop."
-            )
+            status.value = "Phone calendars are available on Android. You can also import an .ics file or link."
             reload_calendar(status.value)
             refresh()
             return
         busy = True
-        status.value = (
-            f"Syncing phone calendar for {cleaned_email}…"
-            if cleaned_email
-            else "Connecting to your phone calendar…"
-        )
+        status.value = "Syncing calendar…"
         refresh()
         try:
             perm = await device_calendar.request_permission()
             if perm != "granted":
-                msg = "Calendar permission denied. Tap 'Connect Phone Calendar' and choose Allow."
+                msg = "Allow calendar access to sync events."
                 status.value = msg
                 reload_calendar(msg)
                 return
@@ -852,18 +825,10 @@ async def main(page: ft.Page) -> None:
                 days_ahead=45,
                 account_email=cleaned_email or None,
             )
-            events, cal_names = parse_device_calendar_payload(payload, account_email=cleaned_email)
+            events, _ = parse_device_calendar_payload(payload, account_email=cleaned_email)
             await asyncio.to_thread(calendar_store.replace_events, events)
             await _persist_calendar_config(CalendarConfig(use_device_calendar=True, email=cleaned_email))
-            if cleaned_email:
-                msg = (
-                    f"Synced {len(events)} events for {cleaned_email}."
-                    if events
-                    else f"Connected {cleaned_email} — no events found in range on this phone."
-                )
-            else:
-                cal_info = f" across {len(cal_names)} calendar(s)" if cal_names else ""
-                msg = f"Synced {len(events)} events{cal_info}."
+            msg = f"Synced {len(events)} event{'s' if len(events) != 1 else ''}." if events else "No events found."
             status.value = msg
             reload_calendar(msg)
         except CalendarError as exc:
@@ -876,22 +841,68 @@ async def main(page: ft.Page) -> None:
             busy = False
             refresh()
 
-    async def sync_phone_calendar(_event=None) -> None:
-        await _sync_phone_calendar_impl("")
-
-    async def sync_phone_calendar_by_email(_event=None) -> None:
-        target = (calendar_email_field.value or "").strip()
-        if not target or "@" not in target:
-            status.value = "Enter a valid email address (e.g. name@gmail.com) to sync only that account."
-            refresh()
+    async def choose_calendar(_event=None) -> None:
+        if busy:
             return
-        await _sync_phone_calendar_impl(target)
+        if device_calendar is None:
+            await open_import_calendar_dialog()
+            return
+
+        email = ft.TextField(
+            label="Calendar account email",
+            hint_text="name@gmail.com",
+            value=calendar_config.email,
+            keyboard_type=ft.KeyboardType.EMAIL,
+        )
+
+        async def use_account(_e) -> None:
+            target = (email.value or "").strip()
+            name, separator, domain = target.partition("@")
+            if not name or not separator or not domain or "@" in domain or any(c.isspace() for c in target):
+                email.error_text = "Enter the email of an account on this phone."
+                page.update()
+                return
+            page.pop_dialog()
+            await _sync_phone_calendar_impl(target)
+
+        async def use_all(_e) -> None:
+            page.pop_dialog()
+            await _sync_phone_calendar_impl()
+
+        async def import_calendar(_e) -> None:
+            page.pop_dialog()
+            await open_import_calendar_dialog()
+
+        async def cancel(_e) -> None:
+            page.pop_dialog()
+
+        email.on_submit = use_account
+        page.show_dialog(ft.AlertDialog(
+            title=ft.Text("Change calendar" if calendar_config.is_configured else "Connect calendar"),
+            content=ft.Column(
+                [
+                    email,
+                    ft.TextButton("All phone calendars", on_click=use_all),
+                    ft.TextButton("Import .ics file or link", on_click=import_calendar),
+                ],
+                tight=True,
+                horizontal_alignment=ft.CrossAxisAlignment.START,
+            ),
+            actions=[ft.TextButton("Cancel", on_click=cancel), ft.FilledButton("Use this account", on_click=use_account)],
+            scrollable=True,
+        ))
 
     async def sync_active_calendar(event=None) -> None:
-        if calendar_config.use_device_calendar or (android and not calendar_config.ics_url):
+        nonlocal busy
+        if busy or calendar_config.file_name:
+            return
+        if calendar_config.use_device_calendar:
             await _sync_phone_calendar_impl(calendar_config.email)
             return
         if calendar_config.ics_url or calendar_config.access_token:
+            busy = True
+            status.value = "Syncing calendar…"
+            refresh()
             try:
                 synced = await asyncio.to_thread(sync_calendar, calendar_config, calendar_store)
                 msg = f"Synced {len(synced)} events."
@@ -904,10 +915,11 @@ async def main(page: ft.Page) -> None:
             except Exception as exc:
                 status.value = f"Calendar sync failed. {exc}"
                 reload_calendar(status.value)
-            refresh()
+            finally:
+                busy = False
+                refresh()
         else:
-            reload_calendar("Connect your calendar in Profile first.")
-            page.update()
+            await choose_calendar(event)
 
     async def disconnect_calendar(_event=None) -> None:
         nonlocal busy
@@ -916,8 +928,8 @@ async def main(page: ft.Page) -> None:
         busy = True
         refresh()
         try:
-            await _persist_calendar_config(CalendarConfig())
             await asyncio.to_thread(calendar_store.clear)
+            await _persist_calendar_config(CalendarConfig())
             status.value = "Calendar disconnected."
             reload_calendar(status.value)
         finally:
@@ -975,10 +987,10 @@ async def main(page: ft.Page) -> None:
                     message.value = "No events found in that .ics file."
                     return
                 await asyncio.to_thread(calendar_store.replace_events, parsed)
+                await _persist_calendar_config(CalendarConfig(file_name=files[0].name))
                 msg = f"Imported {len(parsed)} events from {files[0].name}."
                 status.value = msg
                 reload_calendar(msg)
-                rebuild_home()
                 page.pop_dialog()
             except Exception as exc:
                 message.value = f"Could not import .ics file. {exc}"
@@ -1034,29 +1046,15 @@ async def main(page: ft.Page) -> None:
     page.on_app_lifecycle_state_change = on_lifecycle_change
 
     # Reusable controls (re-themed cleanly when Light/Dark toggles)
-    key_button = build_pill_button("Gemini API key", current_palette, variant="outline", on_click=edit_key)
+    key_button = build_pill_button("Manage API key", current_palette, variant="outline", on_click=edit_key)
     dark_mode_switch = ft.Switch(
         label="Dark mode", value=theme_mode == "dark", on_change=on_dark_mode_switch
     )
     connect_calendar_button = build_pill_button(
-        "Sync All Phone Calendars" if calendar_config.use_device_calendar else "Connect Phone Calendar",
-        current_palette,
-        icon=ft.Icons.CALENDAR_MONTH,
-        variant="primary",
-        on_click=sync_phone_calendar,
+        "Connect calendar", current_palette, variant="primary", on_click=sync_active_calendar,
     )
-    calendar_email_field = ft.TextField(
-        label="Email address (optional)",
-        hint_text="name@gmail.com",
-        value=calendar_config.email,
-        border_radius=12,
-    )
-    sync_email_calendar_button = build_pill_button(
-        "Sync Only This Email",
-        current_palette,
-        icon=ft.Icons.ALTERNATE_EMAIL,
-        variant="outline",
-        on_click=sync_phone_calendar_by_email,
+    change_calendar_button = build_pill_button(
+        "Change calendar", current_palette, variant="subtle", on_click=choose_calendar,
     )
     disconnect_calendar_button = build_pill_button(
         "Disconnect",
@@ -1065,35 +1063,26 @@ async def main(page: ft.Page) -> None:
         on_click=disconnect_calendar,
         visible=calendar_config.is_configured,
     )
-    import_calendar_button = build_pill_button(
-        "Import .ics file or link",
-        current_palette,
-        icon=ft.Icons.UPLOAD_FILE,
-        variant="subtle",
-        on_click=open_import_calendar_dialog,
-    )
-    calendar_summary = ft.Text(size=12)
+    calendar_summary = ft.Text(size=14)
     _update_profile_calendar_ui()
 
     camera_button = build_pill_button(
-        "Take photo", current_palette, icon=ft.Icons.CAMERA_ALT_OUTLINED, variant="primary", on_click=open_camera, visible=android
+        "Scan receipt", current_palette, icon=ft.Icons.CAMERA_ALT_OUTLINED, variant="primary", on_click=open_camera, visible=android
     )
     gallery_button = build_pill_button(
-        "Upload receipt", current_palette, icon=ft.Icons.PHOTO_LIBRARY_OUTLINED, variant="outline", on_click=choose_photo
+        "Choose photo", current_palette, icon=ft.Icons.PHOTO_LIBRARY_OUTLINED,
+        variant="outline" if android else "primary", on_click=choose_photo,
     )
     pending_photo_button = ft.TextButton("Review selected photo", on_click=review_pending_photo, visible=False)
     receipts_button = build_pill_button(
         "Saved receipts", current_palette, variant="subtle", on_click=open_saved_receipts
     )
     statement_button = build_pill_button(
-        "Import Revolut statement (CSV)", current_palette, icon=ft.Icons.UPLOAD_FILE_OUTLINED,
+        "Import Revolut CSV", current_palette, icon=ft.Icons.UPLOAD_FILE_OUTLINED,
         variant="outline", on_click=upload_statement
     )
     statements_button = build_pill_button(
-        "Saved Revolut statements", current_palette, variant="subtle", on_click=open_saved_revolut
-    )
-    legacy_statements_button = build_pill_button(
-        "Earlier saved statements", current_palette, variant="subtle", on_click=open_saved_statements
+        "Saved statements", current_palette, variant="subtle", on_click=open_saved_revolut
     )
 
     profile_section_slot = ft.Container()
@@ -1190,55 +1179,26 @@ async def main(page: ft.Page) -> None:
     def rebuild_profile_card() -> None:
         pal = current_palette
         calendar_summary.color = pal.ink_muted
-        profile_section_slot.content = ft.Column(
-            [
-                build_card(
-                    ft.Column(
-                        [
-                            ft.Row(
-                                [
-                                    ft.Text("Appearance", size=15, weight=ft.FontWeight.W_800, color=pal.ink, expand=True),
-                                    build_badge("Security Print", pal, tone="lime"),
-                                ],
-                                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                            ),
-                            dark_mode_switch,
-                        ],
-                        spacing=6,
-                        tight=True,
+        profile_section_slot.content = build_card(
+            ft.Column(
+                [
+                    ft.Text("Appearance", size=16, weight=ft.FontWeight.W_600, color=pal.ink),
+                    dark_mode_switch,
+                    ft.Divider(height=16, color=pal.line),
+                    ft.Text("Gemini", size=16, weight=ft.FontWeight.W_600, color=pal.ink),
+                    key_button,
+                    ft.Divider(height=16, color=pal.line),
+                    ft.Text("Calendar", size=16, weight=ft.FontWeight.W_600, color=pal.ink),
+                    calendar_summary,
+                    ft.Row(
+                        [connect_calendar_button, change_calendar_button, disconnect_calendar_button],
+                        wrap=True, spacing=8, run_spacing=4,
                     ),
-                    pal,
-                ),
-                build_card(
-                    ft.Column(
-                        [
-                            ft.Text("AI & API", size=15, weight=ft.FontWeight.W_800, color=pal.ink),
-                            ft.Row([key_button], wrap=True),
-                        ],
-                        spacing=8,
-                        tight=True,
-                    ),
-                    pal,
-                ),
-                build_card(
-                    ft.Column(
-                        [
-                            ft.Text("Calendar", size=15, weight=ft.FontWeight.W_800, color=pal.ink),
-                            calendar_summary,
-                            ft.Row([connect_calendar_button, disconnect_calendar_button], wrap=True, spacing=8),
-                            ft.Divider(height=1, color=pal.line),
-                            calendar_email_field,
-                            ft.Row([sync_email_calendar_button], wrap=True, spacing=8),
-                            import_calendar_button,
-                        ],
-                        spacing=8,
-                        tight=True,
-                    ),
-                    pal,
-                ),
-            ],
-            spacing=12,
-            tight=True,
+                ],
+                spacing=8,
+                tight=True,
+            ),
+            pal,
         )
 
     def rebuild_import_card() -> None:
@@ -1250,8 +1210,9 @@ async def main(page: ft.Page) -> None:
                 build_card(
                     ft.Column(
                         [
-                            ft.Text("Receipts", size=15, weight=ft.FontWeight.W_800, color=pal.ink),
-                            ft.Row([camera_button, gallery_button, receipts_button], wrap=True, spacing=8, run_spacing=8),
+                            ft.Text("Receipts", size=17, weight=ft.FontWeight.W_600, color=pal.ink),
+                            ft.Row([camera_button, gallery_button], wrap=True, spacing=8, run_spacing=8),
+                            receipts_button,
                             pending_photo_button,
                             receipt_picker_status,
                             receipt_activity,
@@ -1264,13 +1225,9 @@ async def main(page: ft.Page) -> None:
                 build_card(
                     ft.Column(
                         [
-                            ft.Text("Bank Statements", size=15, weight=ft.FontWeight.W_800, color=pal.ink),
-                            ft.Text(
-                                "Import an English Revolut CSV and review the transactions saved on this device.",
-                                size=12,
-                                color=pal.ink_muted,
-                            ),
-                            ft.Row([statement_button, statements_button, legacy_statements_button], wrap=True, spacing=8, run_spacing=8),
+                            ft.Text("Bank statements", size=17, weight=ft.FontWeight.W_600, color=pal.ink),
+                            statement_button,
+                            statements_button,
                         ],
                         spacing=10,
                         tight=True,
@@ -1280,22 +1237,17 @@ async def main(page: ft.Page) -> None:
             ],
             spacing=12,
             tight=True,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         )
 
     rebuild_profile_card()
     rebuild_import_card()
 
     menu_button = ft.IconButton(ft.Icons.MENU, tooltip="Menu", icon_color=current_palette.ink, on_click=open_menu)
-    theme_quick_button = ft.IconButton(
-        ft.Icons.LIGHT_MODE_OUTLINED if theme_mode == "dark" else ft.Icons.DARK_MODE_OUTLINED,
-        tooltip="Toggle Light / Dark mode",
-        icon_color=current_palette.ink,
-        on_click=toggle_theme_quick,
-    )
     page.appbar = ft.AppBar(
         title=build_brand_title("Home", current_palette),
         leading=menu_button,
-        actions=[theme_quick_button],
+        actions=[],
         bgcolor=current_palette.paper,
     )
     page.drawer = ft.NavigationDrawer(
@@ -1356,15 +1308,18 @@ async def main(page: ft.Page) -> None:
     )
     page.on_view_pop = view_pop
 
-    document_view = ft.Column([section_content, status], scroll=ft.ScrollMode.AUTO, expand=True, spacing=10)
+    document_view = ft.Column(
+        [section_content, status], scroll=ft.ScrollMode.AUTO, expand=True, spacing=10,
+        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+    )
     home_view, rebuild_home = create_home_view(
-        get_palette, build_home_snapshot, navigate_to, is_android=android
+        get_palette, build_home_snapshot, navigate_to, is_android=android, on_scan=scan_from_home,
     )
     calendar_view, reload_calendar = create_calendar_view(
         page,
         calendar_store,
         lambda: calendar_config,
-        sync_phone_calendar,
+        choose_calendar,
         sync_active_calendar,
         open_import_calendar_dialog,
         is_android=android,

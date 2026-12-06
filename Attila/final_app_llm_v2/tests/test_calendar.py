@@ -114,14 +114,20 @@ class TestCalendarIntegration(unittest.TestCase):
                     "start_ms": t0,
                     "end_ms": t1,
                     "is_all_day": False,
-                    "calendar_name": "work@company.hu",
+                    "calendar_name": "attila@gmail.com",
                     "account_name": "work@company.hu",
+                },
+                {
+                    "id": "3",
+                    "title": "Unidentified calendar",
+                    "start_ms": t0,
+                    "end_ms": t1,
                 },
             ],
         }
-        # 1) Unfiltered returns both (aggregated mode)
+        # 1) Unfiltered returns all visible calendars
         all_events, _ = parse_device_calendar_payload(payload, tz=tz)
-        self.assertEqual(len(all_events), 2)
+        self.assertEqual(len(all_events), 3)
 
         # 2) Email-filtered returns only matching account (case-insensitive)
         only_attila, _ = parse_device_calendar_payload(payload, account_email="ATTILA@GMAIL.COM", tz=tz)
