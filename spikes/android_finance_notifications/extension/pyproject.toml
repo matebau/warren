@@ -6,6 +6,7 @@ dependencies = ["flet==1.1.4", "tzdata==2026.6"]
 
 [tool.setuptools.package-data]
 "flutter.warren_finance_notifications" = ["**/*"]
+warren_finance_notifications = ["assets/warren_demo_revolut_huf.csv"]
 
 [build-system]
 requires = ["setuptools>=77.0.3"]

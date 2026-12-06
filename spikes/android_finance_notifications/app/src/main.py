@@ -2,11 +2,16 @@
 
 import asyncio
 from datetime import datetime, timedelta
+from os import environ
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import flet as ft
 
+from financial_ledger import DEMO_SCOPE, FinancialLedger
+from statement_import import StatementStore
 from warren_finance_notifications import FinanceNotifications, ListenerStatus, Observation, ObservationPage
+from warren_finance_notifications.finance_view import create_financial_view
 
 
 DISCLOSURE = (
@@ -425,6 +430,29 @@ def main(page: ft.Page) -> None:
     pilot = PilotDiagnostic(page, connector)
     current = synthetic
     content = ft.Column([synthetic.root], expand=True)
+    file_picker = ft.FilePicker()
+    finance = None
+
+    async def show_finance(_):
+        nonlocal finance, current
+        if current is finance:
+            return
+        if finance is None:
+            storage = environ.get("FLET_APP_STORAGE_DATA")
+            if not storage and page.platform == ft.PagePlatform.ANDROID:
+                page.show_dialog(ft.AlertDialog(title=ft.Text("Private app storage is unavailable.")))
+                return
+            root = Path(storage) if storage else Path.home() / ".warren-finance-demo"
+            store = StatementStore(root / "finance-statements")
+            ledger = FinancialLedger(store, connector)
+            finance = create_financial_view(
+                page, connector, ledger, store, scope=DEMO_SCOPE, storage_root=root, picker=file_picker,
+            )
+        current.pause()
+        current = finance
+        content.controls = [finance.control]
+        content.update()
+        await finance.mount()
 
     async def show(target):
         nonlocal current
@@ -445,6 +473,8 @@ def main(page: ft.Page) -> None:
     async def lifecycle(event):
         if event.state == ft.AppLifecycleState.RESUME:
             await current.resume()
+        elif event.state == ft.AppLifecycleState.DETACH and current is finance:
+            finance.dispose()
         elif event.state in (ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE, ft.AppLifecycleState.DETACH):
             current.pause()
 
@@ -452,6 +482,7 @@ def main(page: ft.Page) -> None:
     page.add(ft.Row([
         ft.TextButton("Synthetic fixtures", on_click=show_synthetic),
         ft.TextButton("Real purchase pilot", on_click=show_pilot),
+        ft.TextButton("Financial Data", on_click=show_finance),
     ], wrap=True), content)
     page.run_task(synthetic.refresh)
     page.run_task(pilot.watch_access)
