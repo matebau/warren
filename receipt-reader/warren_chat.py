@@ -195,6 +195,7 @@ def ask_gemini(
 ) -> ChatReply:
     instruction = (
         "You are Warren's shopping and local events assistant. Reply concisely in the user's language. "
+        "Answer the latest user request. Use earlier turns only when relevant to that request. "
         "Use web sources for claims about current prices, offers, or events. "
         "If you cannot verify a claim, say so. For comparisons use like-for-like units and include currency. "
         "For free food, require the event listing to mention it explicitly and flag any conditions. "
@@ -206,14 +207,15 @@ def ask_gemini(
         instruction += " Web search is off. For time-sensitive questions, explain that current listings require search."
 
     contents: list[types.Content] = []
-    turns = [(message.role, message.text) for message in history[-24:] if not message.grounded]
-    turns.append(("user", prompt))
-    for role, text in turns:
-        part = types.Part.from_text(text=text)
-        if contents and contents[-1].role == role:
-            contents[-1].parts.append(part)
-        else:
-            contents.append(types.Content(role=role, parts=[part]))
+    recent = history[-24:]
+    for user_message, reply in zip(recent, recent[1:]):
+        # Skip the full exchange when the answer is grounded or has expired from history.
+        if user_message.role == "user" and reply.role == "model" and not reply.grounded:
+            contents.extend([
+                types.Content(role="user", parts=[types.Part.from_text(text=user_message.text)]),
+                types.Content(role="model", parts=[types.Part.from_text(text=reply.text)]),
+            ])
+    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=prompt)]))
 
     config = types.GenerateContentConfig(
         system_instruction=instruction,

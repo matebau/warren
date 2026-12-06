@@ -790,8 +790,9 @@ async def main(page: ft.Page) -> None:
             reload_calendar()
             root.content = calendar_view
         elif section == 3:
-            appbar_title.value = "Warren Chat"
             root.content = chat_view
+        page.appbar.title = chat_header if section == 3 else appbar_title
+        page.appbar.actions = chat_actions if section == 3 else []
         status.value = ""
         result.visible = False
         refresh()
@@ -897,7 +898,9 @@ async def main(page: ft.Page) -> None:
         open_import_calendar_dialog,
         is_android=android,
     )
-    chat_view = create_chat_view(page, ChatStore(chats_dir / "history.sqlite3"), lambda: personal_key or default_key)
+    chat_view, chat_header, chat_actions = create_chat_view(
+        page, ChatStore(chats_dir / "history.sqlite3"), lambda: personal_key or default_key,
+    )
     root = ft.SafeArea(expand=True, content=document_view)
     page.add(root)
 

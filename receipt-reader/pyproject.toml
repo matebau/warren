@@ -26,7 +26,7 @@ build_number = 7
 path = "."
 exclude = [
     "receipt_base_key.py", "receipt_gui.pyw", "images", "output",
-    "apk-releases", "build_apk.ps1", "androidfeedback", "test_calendar.py",
+    "apk-releases", "build_apk.ps1", "androidfeedback", "test_calendar.py", "test_warren_chat.py",
     "extensions",
 ]
 

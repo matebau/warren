@@ -11,14 +11,17 @@ import flet_geolocator as ftg
 from warren_chat import STARTER_PROMPTS, ChatError, ChatMessage, ChatReply, ChatStore, ask_gemini, chat_title
 
 
-def create_chat_view(page: ft.Page, store: ChatStore, get_api_key: Callable[[], str]) -> ft.Column:
+def create_chat_view(
+    page: ft.Page, store: ChatStore, get_api_key: Callable[[], str],
+) -> tuple[ft.Column, ft.Text, list[ft.Control]]:
     chat_id: int | None = None
-    title = ft.Text("New chat", expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+    title = ft.Text("Warren Chat", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     messages: list[ChatMessage] = []
     live_replies: dict[int, ChatReply] = {}
     location: str | None = None
     location_label = ""
     busy = False
+    show_search_notice = False
 
     thread = ft.ListView(expand=True, spacing=10, auto_scroll=True)
     status = ft.Text(size=12, visible=False)
@@ -27,22 +30,34 @@ def create_chat_view(page: ft.Page, store: ChatStore, get_api_key: Callable[[], 
         shift_enter=True,
     )
     web_search = ft.Switch(label="Web search", value=False)
+    compact_link_style = ft.ButtonStyle(
+        padding=ft.Padding.symmetric(horizontal=8),
+        visual_density=ft.VisualDensity.COMPACT,
+    )
 
     def message_card(message: ChatMessage) -> ft.Container:
         user = message.role == "user"
+        body = (
+            ft.Text(message.text, selectable=True) if user
+            else ft.Markdown(message.text, selectable=True, extension_set=ft.MarkdownExtensionSet.GITHUB_WEB)
+        )
         content = [
             ft.Text("You" if user else "Warren", size=12, weight=ft.FontWeight.W_600),
-            ft.Text(message.text, selectable=True),
+            body,
         ]
         reply = live_replies.get(message.id)
         if reply and reply.sources:
+            content.append(ft.Text("Sources", size=12, weight=ft.FontWeight.W_600))
             content.append(ft.Row([
-                ft.TextButton(link.title, url=link.url) for link in reply.sources
-            ], spacing=4, wrap=True))
+                ft.TextButton(link.title, url=link.url, style=compact_link_style)
+                for link in reply.sources
+            ], spacing=2, run_spacing=0, wrap=True))
             if reply.suggestions:
+                content.append(ft.Text("Google Search suggestions", size=12, weight=ft.FontWeight.W_600))
                 content.append(ft.Row([
-                    ft.OutlinedButton(link.title, url=link.url) for link in reply.suggestions
-                ], spacing=4, wrap=True))
+                    ft.OutlinedButton(link.title, url=link.url, style=compact_link_style)
+                    for link in reply.suggestions
+                ], spacing=4, run_spacing=0, wrap=True))
         return ft.Container(
             content=ft.Column(content, spacing=4, tight=True),
             padding=10,
@@ -53,10 +68,10 @@ def create_chat_view(page: ft.Page, store: ChatStore, get_api_key: Callable[[], 
     def update(message: str = "") -> None:
         status.value = message
         status.visible = bool(message)
-        location_button.content = location_label or "Set location"
+        location_text.value = location_label or "Set location"
         location_button.visible = bool(web_search.value)
-        search_notice.visible = bool(web_search.value)
-        for control in (composer, web_search, send_button, location_button, new_button, history_button, *shortcuts):
+        search_notice.visible = bool(web_search.value) and show_search_notice
+        for control in (composer, web_search, send_button, location_button, new_button, history_button, shortcuts):
             control.disabled = busy
         page.update()
 
@@ -92,6 +107,7 @@ def create_chat_view(page: ft.Page, store: ChatStore, get_api_key: Callable[[], 
                 set_location(value, value)
             else:
                 note.value = "Enter a city or area."
+                page.update()
 
         async def clear_location(event) -> None:
             set_location(None)
@@ -142,18 +158,19 @@ def create_chat_view(page: ft.Page, store: ChatStore, get_api_key: Callable[[], 
         ))
 
     def show_chat(selected_id: int | None, selected_title: str, loaded: list[ChatMessage]) -> None:
-        nonlocal chat_id, messages, location, location_label
+        nonlocal chat_id, messages, location, location_label, show_search_notice
         chat_id, messages = selected_id, loaded
         title.value = selected_title
         location, location_label = None, ""
         composer.value = ""
         web_search.value = False
+        show_search_notice = False
         thread.controls = [message_card(message) for message in messages]
         update()
 
     async def new_chat(event) -> None:
         if not busy:
-            show_chat(None, "New chat", [])
+            show_chat(None, "Warren Chat", [])
 
     async def open_history(event) -> None:
         nonlocal busy
@@ -199,7 +216,7 @@ def create_chat_view(page: ft.Page, store: ChatStore, get_api_key: Callable[[], 
             update(status.value or "")
 
     async def send(event) -> None:
-        nonlocal busy, chat_id
+        nonlocal busy, chat_id, show_search_notice
         prompt = (composer.value or "").strip()
         if busy or not prompt:
             return
@@ -216,6 +233,7 @@ def create_chat_view(page: ft.Page, store: ChatStore, get_api_key: Callable[[], 
             return
 
         busy = True
+        show_search_notice = False
         thread.controls.append(message_card(ChatMessage(0, "user", prompt)))
         composer.value = ""
         update("Searching the web…" if search else "Waiting for Gemini…")
@@ -245,33 +263,44 @@ def create_chat_view(page: ft.Page, store: ChatStore, get_api_key: Callable[[], 
             busy = False
             update(status_text)
 
-    def starter_button(label: str, prompt: str) -> ft.OutlinedButton:
+    def starter_item(label: str, prompt: str) -> ft.PopupMenuItem:
         async def fill(event) -> None:
+            nonlocal show_search_notice
             if not busy:
                 composer.value = prompt
+                if not web_search.value:
+                    show_search_notice = True
                 web_search.value = True
                 update()
 
-        return ft.OutlinedButton(label, on_click=fill)
+        return ft.PopupMenuItem(content=label, on_click=fill)
 
     async def toggle_search(event) -> None:
+        nonlocal show_search_notice
+        show_search_notice = bool(web_search.value)
         update()
 
     new_button = ft.IconButton(ft.Icons.ADD_COMMENT_OUTLINED, tooltip="New chat", on_click=new_chat)
     history_button = ft.IconButton(ft.Icons.HISTORY, tooltip="Chat history", on_click=open_history)
-    location_button = ft.TextButton("Set location", on_click=choose_location, visible=False)
-    search_notice = ft.Text("Web search uses a billing-enabled Gemini project.", size=12, visible=False)
+    location_text = ft.Text("Set location", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+    location_button = ft.TextButton(
+        location_text, on_click=choose_location, visible=False, expand=True, style=compact_link_style,
+    )
+    search_notice = ft.Text("Web search requires billing on your Gemini project.", size=12, visible=False)
     send_button = ft.IconButton(ft.Icons.SEND_ROUNDED, tooltip="Send to Gemini", on_click=send)
-    shortcuts = [starter_button(label, prompt) for label, prompt in STARTER_PROMPTS]
+    shortcuts = ft.PopupMenuButton(
+        icon=ft.Icons.AUTO_AWESOME_OUTLINED,
+        tooltip="Quick prompts",
+        items=[starter_item(label, prompt) for label, prompt in STARTER_PROMPTS],
+    )
     web_search.on_change = toggle_search
     composer.on_submit = send
 
-    return ft.Column([
-        ft.Row([title, new_button, history_button]),
+    view = ft.Column([
         thread,
         status,
-        ft.Row([web_search, location_button], wrap=True),
+        ft.Row([web_search, location_button, shortcuts], spacing=4, alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
         search_notice,
-        ft.Row(shortcuts, scroll=ft.ScrollMode.AUTO, spacing=6),
         ft.Row([composer, send_button], vertical_alignment=ft.CrossAxisAlignment.END),
-    ], expand=True, spacing=6)
+    ], expand=True, spacing=4)
+    return view, title, [new_button, history_button]
