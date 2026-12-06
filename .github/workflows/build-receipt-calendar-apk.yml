@@ -6,6 +6,7 @@ on:
       - receipt-calendar-integration
     paths:
       - "receipt-reader/**"
+      - ".github/workflows/build-receipt-calendar-apk.yml"
   workflow_dispatch:
 
 permissions:
@@ -29,11 +30,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Flet CLI and app dependencies
+      - name: Install Flet CLI and local Android extension
         working-directory: receipt-reader
         run: |
           python -m pip install --upgrade pip
           pip install "flet==1.1.4" "flet-cli==1.1.4"
+          pip install --no-deps ./extensions/warren_device_calendar
 
       - name: Build Android ARM64 APK
         working-directory: receipt-reader

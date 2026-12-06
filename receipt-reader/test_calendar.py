@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import json
+import sys
 import tempfile
+import tomllib
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -20,6 +21,7 @@ from calendar_sync import (
     fetch_google_token_events,
     fetch_ics_events,
     local_tz,
+    parse_device_calendar_payload,
     parse_ics_text,
     sync_calendar,
 )
@@ -113,40 +115,140 @@ class TestCalendarSyncAndView(unittest.TestCase):
         with self.assertRaises(CalendarError):
             fetch_ics_events("not-a-url")
 
-    def test_calendar_view_builds_cleanly_with_no_expand_false_or_unbounded_flex(self) -> None:
+    def test_parse_device_calendar_payload_timed_all_day_and_neptun(self) -> None:
+        tz = local_tz()
+        timed_start = int(datetime(2026, 12, 6, 9, 0, tzinfo=tz).timestamp() * 1000)
+        timed_end = int(datetime(2026, 12, 6, 10, 30, tzinfo=tz).timestamp() * 1000)
+        all_day_start = int(datetime(2026, 12, 6, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+        all_day_end = int(datetime(2026, 12, 7, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+
+        payload = {
+            "status": "ok",
+            "timezone": "Europe/Budapest",
+            "calendars": ["attila@gmail.com", "Neptun - Órarend"],
+            "events": [
+                {
+                    "id": "android:1:timed",
+                    "title": "Kvantummechanika előadás",
+                    "start_ms": timed_start,
+                    "end_ms": timed_end,
+                    "is_all_day": False,
+                    "location": "F29",
+                    "calendar_name": "Neptun - Órarend",
+                },
+                {
+                    "id": "android:2:allday",
+                    "title": "Projekt határidő",
+                    "start_ms": all_day_start,
+                    "end_ms": all_day_end,
+                    "is_all_day": True,
+                    "location": "",
+                    "calendar_name": "attila@gmail.com",
+                },
+            ],
+        }
+
+        events, calendars = parse_device_calendar_payload(payload, tz=tz)
+        self.assertEqual(calendars, ["attila@gmail.com", "Neptun - Órarend"])
+        self.assertEqual(len(events), 2)
+
+        all_day = [e for e in events if e.is_all_day][0]
+        timed = [e for e in events if not e.is_all_day][0]
+
+        self.assertEqual(all_day.start.date(), date(2026, 12, 6))
+        self.assertEqual(all_day.end.date(), date(2026, 12, 7))
+        self.assertEqual(all_day.source, "phone")
+
+        self.assertEqual(timed.title, "Kvantummechanika előadás")
+        self.assertEqual(timed.location, "F29")
+        self.assertEqual(timed.duration_minutes, 90)
+        self.assertEqual(timed.source, "neptun")
+
+    def test_parse_device_calendar_payload_error_states(self) -> None:
+        with self.assertRaises(CalendarError):
+            parse_device_calendar_payload({"status": "denied"})
+        with self.assertRaises(CalendarError):
+            parse_device_calendar_payload({"status": "unavailable"})
+        with self.assertRaisesRegex(CalendarError, "boom"):
+            parse_device_calendar_payload({"status": "error", "message": "boom"})
+
+    def test_device_calendar_extension_control_imports_as_flet_service(self) -> None:
+        ext_src = str(Path(__file__).resolve().parent / "extensions" / "warren_device_calendar" / "src")
+        added = ext_src not in sys.path
+        if added:
+            sys.path.insert(0, ext_src)
+        try:
+            from warren_device_calendar import DeviceCalendar
+
+            self.assertTrue(issubclass(DeviceCalendar, ft.Service))
+            svc = DeviceCalendar()
+            self.assertIsInstance(svc, ft.Service)
+        finally:
+            if added:
+                sys.path.remove(ext_src)
+
+    def test_pyproject_toml_valid_and_declares_device_calendar(self) -> None:
+        root = Path(__file__).resolve().parent
+        app_cfg = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+        ext_cfg = tomllib.loads(
+            (root / "extensions" / "warren_device_calendar" / "pyproject.toml").read_text(encoding="utf-8")
+        )
+        self.assertIn("warren-device-calendar", app_cfg["project"]["dependencies"])
+        dev_pkg_rel = app_cfg["tool"]["flet"]["dev_packages"]["warren-device-calendar"]
+        self.assertTrue((root / dev_pkg_rel / "pyproject.toml").is_file())
+        self.assertTrue(app_cfg["tool"]["flet"]["android"]["permission"]["android.permission.READ_CALENDAR"])
+        self.assertEqual(ext_cfg["project"]["name"], "warren-device-calendar")
+
+    def test_calendar_view_builds_cleanly_populated_and_empty_android(self) -> None:
+        def _collect_texts_and_check_layout(ctrl: ft.Control, in_scroll: bool = False) -> list[str]:
+            texts: list[str] = []
+            self.assertIsNot(getattr(ctrl, "expand", None), False)
+            if isinstance(ctrl, ft.Text) and isinstance(ctrl.value, str):
+                texts.append(ctrl.value)
+            if isinstance(getattr(ctrl, "content", None), str):
+                texts.append(ctrl.content)
+            if isinstance(ctrl, ft.Column):
+                now_scroll = in_scroll or (ctrl.scroll is not None)
+                for child in ctrl.controls or []:
+                    if now_scroll:
+                        self.assertFalse(bool(getattr(child, "expand", None)))
+                    texts.extend(_collect_texts_and_check_layout(child, now_scroll))
+            elif isinstance(ctrl, (ft.Row, ft.ListView)):
+                for child in ctrl.controls or []:
+                    texts.extend(_collect_texts_and_check_layout(child, in_scroll))
+            elif isinstance(getattr(ctrl, "content", None), ft.Control):
+                texts.extend(_collect_texts_and_check_layout(ctrl.content, in_scroll))
+            return texts
+
+        async def _noop() -> None:
+            return None
+
         with tempfile.TemporaryDirectory() as tmp:
             store = CalendarStore(Path(tmp) / "calendar.sqlite3")
-            store.replace_events(parse_ics_text(SAMPLE_ICS, source="google"))
             mock_page = MagicMock(spec=ft.Page)
 
-            async def _noop() -> None:
-                return None
-
+            # 1) Empty state on Android shows 1-tap Connect Phone Calendar button
+            cfg = CalendarConfig()
             view, reload_fn = create_calendar_view(
                 mock_page,
                 store,
-                lambda: CalendarConfig(email="user@gmail.com", ics_url="https://example.com/cal.ics"),
+                lambda: cfg,
                 _noop,
+                _noop,
+                _noop,
+                is_android=True,
             )
             reload_fn()
             self.assertIsInstance(view, ft.Column)
+            empty_texts = _collect_texts_and_check_layout(view)
+            self.assertIn("Connect Phone Calendar", empty_texts)
 
-            # Verify zero expand=False and zero expand=True inside scrollable Columns
-            def walk(ctrl: ft.Control, in_scroll: bool = False) -> None:
-                self.assertIsNot(getattr(ctrl, "expand", None), False)
-                if isinstance(ctrl, ft.Column):
-                    now_scroll = in_scroll or (ctrl.scroll is not None)
-                    for child in ctrl.controls or []:
-                        if now_scroll:
-                            self.assertFalse(bool(getattr(child, "expand", None)))
-                        walk(child, now_scroll)
-                elif isinstance(ctrl, (ft.Row, ft.ListView)):
-                    for child in ctrl.controls or []:
-                        walk(child, in_scroll)
-                elif isinstance(getattr(ctrl, "content", None), ft.Control):
-                    walk(ctrl.content, in_scroll)
-
-            walk(view)
+            # 2) Populated state after phone sync renders cleanly with zero layout violations
+            cfg = CalendarConfig(use_device_calendar=True)
+            store.replace_events(parse_ics_text(SAMPLE_ICS, source="phone"))
+            reload_fn("Synced 2 events")
+            populated_texts = _collect_texts_and_check_layout(view)
+            self.assertIn("Projekt megbeszélés, fontos", populated_texts)
 
 
 if __name__ == "__main__":

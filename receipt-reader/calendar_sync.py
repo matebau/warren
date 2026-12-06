@@ -25,20 +25,23 @@ class CalendarError(RuntimeError):
 
 @dataclass(frozen=True)
 class CalendarConfig:
+    use_device_calendar: bool = False
     email: str = ""
     ics_url: str = ""
     access_token: str = ""
 
     @property
     def is_configured(self) -> bool:
-        return bool(self.ics_url.strip() or self.access_token.strip())
+        return bool(self.use_device_calendar or self.ics_url.strip() or self.access_token.strip())
 
     @property
     def mode_label(self) -> str:
+        if self.use_device_calendar:
+            return "Phone calendar"
         if self.ics_url.strip():
-            return "iCal URL"
+            return "iCal link"
         if self.access_token.strip():
-            return "Google Token"
+            return "Google token"
         return "Not connected"
 
 
@@ -472,6 +475,66 @@ def compute_free_slots(
         if mins >= min_minutes:
             slots.append(FreeSlot(cursor, win_end, mins))
     return slots
+
+
+def parse_device_calendar_payload(
+    payload: dict[str, Any],
+    *,
+    tz: tzinfo | None = None,
+) -> tuple[list[CalendarEvent], list[str]]:
+    """Convert Android ``DeviceCalendar.read_events()`` response into ``CalendarEvent`` rows."""
+    status = str(payload.get("status") or "")
+    if status == "denied":
+        raise CalendarError("Calendar permission denied. Allow calendar access to sync.")
+    if status == "unavailable":
+        raise CalendarError("Phone calendar access is only available on Android.")
+    if status != "ok":
+        msg = str(payload.get("message") or "Could not read phone calendar.")
+        raise CalendarError(msg)
+
+    target_tz = tz or local_tz()
+    calendars = [str(c).strip() for c in (payload.get("calendars") or []) if str(c).strip()]
+    events: list[CalendarEvent] = []
+    for item in payload.get("events") or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            start_ms = int(item["start_ms"])
+            end_ms = int(item.get("end_ms") or (start_ms + 3600_000))
+        except (KeyError, TypeError, ValueError):
+            continue
+
+        is_all_day = bool(item.get("is_all_day", False))
+        if is_all_day:
+            # Android CalendarContract stores all-day BEGIN/END as UTC midnight boundaries.
+            start_date = datetime.fromtimestamp(start_ms / 1000.0, tz=timezone.utc).date()
+            end_date = datetime.fromtimestamp(end_ms / 1000.0, tz=timezone.utc).date()
+            if end_date <= start_date:
+                end_date = start_date + timedelta(days=1)
+            start_dt = datetime.combine(start_date, time(0, 0), tzinfo=target_tz)
+            end_dt = datetime.combine(end_date, time(0, 0), tzinfo=target_tz)
+        else:
+            start_dt = datetime.fromtimestamp(start_ms / 1000.0, tz=timezone.utc).astimezone(target_tz)
+            end_dt = datetime.fromtimestamp(end_ms / 1000.0, tz=timezone.utc).astimezone(target_tz)
+            if end_dt <= start_dt:
+                end_dt = start_dt + timedelta(minutes=30)
+
+        cal_name = str(item.get("calendar_name") or "").strip()
+        src = "neptun" if "neptun" in cal_name.lower() else "phone"
+        title = str(item.get("title") or "Untitled event").strip() or "Untitled event"
+        uid = str(item.get("id") or f"android:{start_ms}:{title}")
+        events.append(CalendarEvent(
+            id=uid,
+            title=title,
+            start=start_dt,
+            end=end_dt,
+            is_all_day=is_all_day,
+            location=str(item.get("location") or "").strip(),
+            source=src,
+        ))
+
+    events.sort(key=lambda ev: (ev.start, ev.end, ev.title))
+    return events, calendars
 
 
 def sync_calendar(

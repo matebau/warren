@@ -11,9 +11,21 @@ import flet_secure_storage as fss
 
 from bank_statement import BankStatement, extract_statement, iter_saved_statements, save_statement
 from bank_statement_parser import parse_statement_pdf
-from calendar_sync import CalendarConfig, CalendarError, CalendarStore, parse_ics_text, sync_calendar
+from calendar_sync import (
+    CalendarConfig,
+    CalendarError,
+    CalendarStore,
+    parse_device_calendar_payload,
+    parse_ics_text,
+    sync_calendar,
+)
 from calendar_view import create_calendar_view
 from chat_view import create_chat_view
+
+try:
+    from warren_device_calendar import DeviceCalendar
+except ImportError:
+    DeviceCalendar = None  # type: ignore[assignment,misc]
 from read_receipt import (
     IMAGE_TYPES,
     OUTPUT_DIR,
@@ -238,6 +250,7 @@ async def main(page: ft.Page) -> None:
     chats_dir = output_dir.with_name("chats") if android else output_dir / "chats"
     calendar_dir = output_dir.with_name("calendar") if android else output_dir / "calendar"
     calendar_store = CalendarStore(calendar_dir / "calendar.sqlite3")
+    device_calendar = DeviceCalendar() if (android and DeviceCalendar is not None) else None
     storage = fss.SecureStorage()
     status = ft.Text()
     try:
@@ -247,6 +260,7 @@ async def main(page: ft.Page) -> None:
         status.value = "Could not read the saved API key."
     try:
         calendar_config = CalendarConfig(
+            use_device_calendar=(await storage.get("calendar_use_device") or "") == "1",
             email=(await storage.get("calendar_email") or "").strip(),
             ics_url=(await storage.get("calendar_ics_url") or "").strip(),
             access_token=(await storage.get("calendar_access_token") or "").strip(),
@@ -293,7 +307,8 @@ async def main(page: ft.Page) -> None:
             page.views[1:] = views
 
         for control in (
-            menu_button, gallery_button, camera_button, key_button, calendar_button, receipts_button,
+            menu_button, gallery_button, camera_button, key_button, connect_calendar_button,
+            disconnect_calendar_button, import_calendar_button, receipts_button,
             statement_button, statements_button,
         ):
             control.disabled = busy or camera is not None
@@ -575,86 +590,144 @@ async def main(page: ft.Page) -> None:
             actions=[delete_key_button, save_key_button],
         ))
 
-    async def edit_calendar(event=None) -> None:
-        email_field = ft.TextField(
-            label="Email address",
-            hint_text="you@gmail.com",
-            value=calendar_config.email,
-        )
+    def _update_profile_calendar_ui() -> None:
+        if calendar_config.use_device_calendar:
+            calendar_summary.value = "Phone calendar connected (reads calendars synced on your phone)."
+            connect_calendar_button.content = "Sync Phone Calendar"
+            disconnect_calendar_button.visible = True
+        elif calendar_config.is_configured:
+            calendar_summary.value = f"Connected via {calendar_config.mode_label}."
+            connect_calendar_button.content = "Connect Phone Calendar"
+            disconnect_calendar_button.visible = True
+        else:
+            calendar_summary.value = "Tap once to allow Warren to read your phone's calendar."
+            connect_calendar_button.content = "Connect Phone Calendar"
+            disconnect_calendar_button.visible = False
+
+    async def _persist_calendar_config(new_cfg: CalendarConfig) -> None:
+        nonlocal calendar_config
+        for key, val in (
+            ("calendar_use_device", "1" if new_cfg.use_device_calendar else ""),
+            ("calendar_email", new_cfg.email),
+            ("calendar_ics_url", new_cfg.ics_url),
+            ("calendar_access_token", new_cfg.access_token),
+        ):
+            if val:
+                await storage.set(key, val)
+            else:
+                await storage.remove(key)
+        calendar_config = new_cfg
+        _update_profile_calendar_ui()
+
+    async def sync_phone_calendar(event=None) -> None:
+        nonlocal busy
+        if busy:
+            return
+        if device_calendar is None:
+            status.value = "Phone calendar 1-tap connect is available on Android. Use 'Import .ics file or link' on desktop."
+            reload_calendar(status.value)
+            refresh()
+            return
+        busy = True
+        status.value = "Connecting to your phone calendar…"
+        refresh()
+        try:
+            perm = await device_calendar.request_permission()
+            if perm != "granted":
+                msg = "Calendar permission denied. Tap 'Connect Phone Calendar' and choose Allow."
+                status.value = msg
+                reload_calendar(msg)
+                return
+            payload = await device_calendar.read_events(days_back=14, days_ahead=45)
+            events, cal_names = parse_device_calendar_payload(payload)
+            await asyncio.to_thread(calendar_store.replace_events, events)
+            await _persist_calendar_config(CalendarConfig(use_device_calendar=True))
+            cal_info = f" across {len(cal_names)} calendar(s)" if cal_names else ""
+            msg = f"Synced {len(events)} events{cal_info}."
+            status.value = msg
+            reload_calendar(msg)
+        except CalendarError as exc:
+            status.value = str(exc)
+            reload_calendar(status.value)
+        except Exception as exc:
+            status.value = f"Could not read phone calendar. {exc}"
+            reload_calendar(status.value)
+        finally:
+            busy = False
+            refresh()
+
+    async def sync_active_calendar(event=None) -> None:
+        if calendar_config.use_device_calendar or (android and not calendar_config.ics_url):
+            await sync_phone_calendar(event)
+            return
+        if calendar_config.ics_url or calendar_config.access_token:
+            try:
+                synced = await asyncio.to_thread(sync_calendar, calendar_config, calendar_store)
+                msg = f"Synced {len(synced)} events."
+                status.value = msg
+                reload_calendar(msg)
+            except CalendarError as exc:
+                status.value = str(exc)
+                reload_calendar(status.value)
+            except Exception as exc:
+                status.value = f"Calendar sync failed. {exc}"
+                reload_calendar(status.value)
+            refresh()
+        else:
+            reload_calendar("Connect your calendar in Profile first.")
+            page.update()
+
+    async def disconnect_calendar(event=None) -> None:
+        nonlocal busy
+        if busy:
+            return
+        busy = True
+        refresh()
+        try:
+            await _persist_calendar_config(CalendarConfig())
+            await asyncio.to_thread(calendar_store.clear)
+            status.value = "Calendar disconnected."
+            reload_calendar(status.value)
+        finally:
+            busy = False
+            refresh()
+
+    async def open_import_calendar_dialog(event=None) -> None:
         ics_field = ft.TextField(
-            label="Google Calendar iCal URL (.ics)",
-            hint_text="https://calendar.google.com/calendar/ical/.../basic.ics",
+            label="Calendar iCal URL (.ics)",
+            hint_text="https://.../basic.ics",
             value=calendar_config.ics_url,
-        )
-        token_field = ft.TextField(
-            label="Google OAuth access token (optional)",
-            password=True,
-            can_reveal_password=True,
-            value=calendar_config.access_token,
-        )
-        help_text = ft.Text(
-            "In Google Calendar → Settings → Integrate calendar, copy your 'Secret address in iCal format' (or a Neptun .ics link).",
-            size=12,
-            color=ft.Colors.ON_SURFACE_VARIANT,
         )
         message = ft.Text(size=12)
 
-        def _update_profile_calendar_label() -> None:
-            if calendar_config.email and calendar_config.is_configured:
-                calendar_summary.value = f"{calendar_config.email} · {calendar_config.mode_label}"
-            elif calendar_config.is_configured:
-                calendar_summary.value = f"Connected · {calendar_config.mode_label}"
-            elif calendar_config.email:
-                calendar_summary.value = f"{calendar_config.email} · local/unlinked"
-            else:
-                calendar_summary.value = "No calendar connected yet."
-
-        async def _persist_config(new_cfg: CalendarConfig) -> None:
-            nonlocal calendar_config
-            for key, val in (
-                ("calendar_email", new_cfg.email),
-                ("calendar_ics_url", new_cfg.ics_url),
-                ("calendar_access_token", new_cfg.access_token),
-            ):
-                if val:
-                    await storage.set(key, val)
-                else:
-                    await storage.remove(key)
-            calendar_config = new_cfg
-            _update_profile_calendar_label()
-
-        async def save_and_sync(ev) -> None:
-            new_cfg = CalendarConfig(
-                email=(email_field.value or "").strip(),
-                ics_url=(ics_field.value or "").strip(),
-                access_token=(token_field.value or "").strip(),
-            )
-            save_cal_button.disabled = clear_cal_button.disabled = import_ics_button.disabled = True
-            message.value = "Saving…"
+        async def save_link(ev) -> None:
+            url = (ics_field.value or "").strip()
+            if not url:
+                message.value = "Paste an .ics link or tap Upload .ics file."
+                page.update()
+                return
+            save_link_button.disabled = upload_ics_button.disabled = True
+            message.value = "Syncing link…"
             page.update()
             try:
-                await _persist_config(new_cfg)
-                if new_cfg.is_configured:
-                    message.value = "Syncing calendar…"
-                    page.update()
-                    synced = await asyncio.to_thread(sync_calendar, new_cfg, calendar_store)
-                    status.value = f"Calendar synced ({len(synced)} events)."
-                    reload_calendar(status.value)
-                else:
-                    status.value = "Calendar profile saved."
-                    reload_calendar()
+                new_cfg = CalendarConfig(use_device_calendar=False, ics_url=url)
+                synced = await asyncio.to_thread(sync_calendar, new_cfg, calendar_store)
+                await _persist_calendar_config(new_cfg)
+                msg = f"Synced {len(synced)} events from iCal link."
+                status.value = msg
+                reload_calendar(msg)
                 page.pop_dialog()
             except CalendarError as exc:
                 message.value = str(exc)
             except Exception as exc:
-                message.value = f"Could not sync calendar. {exc}"
+                message.value = f"Could not sync link. {exc}"
             finally:
-                save_cal_button.disabled = clear_cal_button.disabled = import_ics_button.disabled = False
+                save_link_button.disabled = upload_ics_button.disabled = False
                 refresh()
 
-        async def import_ics_file(ev) -> None:
-            save_cal_button.disabled = clear_cal_button.disabled = import_ics_button.disabled = True
-            message.value = "Choose an .ics calendar file…"
+        async def upload_ics(ev) -> None:
+            save_link_button.disabled = upload_ics_button.disabled = True
+            message.value = "Choose an .ics file…"
             page.update()
             try:
                 files = await ft.FilePicker().pick_files(
@@ -672,51 +745,29 @@ async def main(page: ft.Page) -> None:
                     message.value = "No events found in that .ics file."
                     return
                 await asyncio.to_thread(calendar_store.replace_events, parsed)
-                new_cfg = CalendarConfig(
-                    email=(email_field.value or "").strip(),
-                    ics_url=(ics_field.value or "").strip(),
-                    access_token=(token_field.value or "").strip(),
-                )
-                await _persist_config(new_cfg)
-                status.value = f"Imported {len(parsed)} events from {files[0].name}."
-                reload_calendar(status.value)
+                msg = f"Imported {len(parsed)} events from {files[0].name}."
+                status.value = msg
+                reload_calendar(msg)
                 page.pop_dialog()
             except Exception as exc:
                 message.value = f"Could not import .ics file. {exc}"
             finally:
-                save_cal_button.disabled = clear_cal_button.disabled = import_ics_button.disabled = False
+                save_link_button.disabled = upload_ics_button.disabled = False
                 refresh()
 
-        async def clear_calendar(ev) -> None:
-            save_cal_button.disabled = clear_cal_button.disabled = import_ics_button.disabled = True
-            page.update()
-            try:
-                await _persist_config(CalendarConfig())
-                await asyncio.to_thread(calendar_store.clear)
-                status.value = "Calendar disconnected."
-                reload_calendar()
-                page.pop_dialog()
-            except Exception:
-                message.value = "Could not clear calendar settings."
-            finally:
-                save_cal_button.disabled = clear_cal_button.disabled = import_ics_button.disabled = False
-                refresh()
+        async def close_dlg(ev) -> None:
+            page.pop_dialog()
 
-        import_ics_button = ft.TextButton("Upload .ics file", icon=ft.Icons.UPLOAD_FILE, on_click=import_ics_file)
-        clear_cal_button = ft.TextButton("Clear", on_click=clear_calendar)
-        save_cal_button = ft.FilledButton("Save & Sync", on_click=save_and_sync)
+        upload_ics_button = ft.OutlinedButton("Upload .ics file", icon=ft.Icons.UPLOAD_FILE, on_click=upload_ics)
+        save_link_button = ft.FilledButton("Save & Sync Link", on_click=save_link)
         page.show_dialog(ft.AlertDialog(
-            title=ft.Text("Google Calendar"),
+            title=ft.Text("Import calendar (.ics)"),
             content=ft.Container(
-                width=420,
-                content=ft.Column(
-                    [email_field, ics_field, help_text, import_ics_button, token_field, message],
-                    spacing=10,
-                    tight=True,
-                ),
+                width=400,
+                content=ft.Column([upload_ics_button, ft.Divider(), ics_field, message], spacing=10, tight=True),
             ),
             scrollable=True,
-            actions=[clear_cal_button, save_cal_button],
+            actions=[ft.TextButton("Cancel", on_click=close_dlg), save_link_button],
         ))
 
     async def open_menu(event) -> None:
@@ -746,20 +797,23 @@ async def main(page: ft.Page) -> None:
         refresh()
 
     key_button = ft.OutlinedButton("Gemini API key", on_click=edit_key)
-    calendar_button = ft.OutlinedButton("Google Calendar", icon=ft.Icons.CALENDAR_MONTH, on_click=edit_calendar)
-    calendar_summary = ft.Text(
-        (
-            f"{calendar_config.email} · {calendar_config.mode_label}"
-            if calendar_config.email and calendar_config.is_configured
-            else (
-                f"Connected · {calendar_config.mode_label}"
-                if calendar_config.is_configured
-                else (f"{calendar_config.email} · local/unlinked" if calendar_config.email else "No calendar connected yet.")
-            )
-        ),
-        size=12,
-        color=ft.Colors.ON_SURFACE_VARIANT,
+    connect_calendar_button = ft.FilledButton(
+        "Sync Phone Calendar" if calendar_config.use_device_calendar else "Connect Phone Calendar",
+        icon=ft.Icons.CALENDAR_MONTH,
+        on_click=sync_phone_calendar,
     )
+    disconnect_calendar_button = ft.TextButton(
+        "Disconnect",
+        on_click=disconnect_calendar,
+        visible=calendar_config.is_configured,
+    )
+    import_calendar_button = ft.TextButton(
+        "Import .ics file or link",
+        icon=ft.Icons.UPLOAD_FILE,
+        on_click=open_import_calendar_dialog,
+    )
+    calendar_summary = ft.Text(size=12, color=ft.Colors.ON_SURFACE_VARIANT)
+    _update_profile_calendar_ui()
     menu_button = ft.IconButton(ft.Icons.MENU, tooltip="Menu", on_click=open_menu)
     appbar_title = ft.Text("Import")
     page.appbar = ft.AppBar(title=appbar_title, leading=menu_button)
@@ -784,7 +838,8 @@ async def main(page: ft.Page) -> None:
         ft.Divider(),
         ft.Text("Calendar", weight=ft.FontWeight.BOLD),
         calendar_summary,
-        calendar_button,
+        ft.Row([connect_calendar_button, disconnect_calendar_button], wrap=True, spacing=8),
+        import_calendar_button,
     ], spacing=8, tight=True)
     import_section = ft.Column([
         ft.Text("Receipts", weight=ft.FontWeight.BOLD),
@@ -834,7 +889,13 @@ async def main(page: ft.Page) -> None:
     page.on_view_pop = view_pop
     document_view = ft.Column([section_content, status, result], scroll=ft.ScrollMode.AUTO, expand=True)
     calendar_view, reload_calendar = create_calendar_view(
-        page, calendar_store, lambda: calendar_config, edit_calendar,
+        page,
+        calendar_store,
+        lambda: calendar_config,
+        sync_phone_calendar,
+        sync_active_calendar,
+        open_import_calendar_dialog,
+        is_android=android,
     )
     chat_view = create_chat_view(page, ChatStore(chats_dir / "history.sqlite3"), lambda: personal_key or default_key)
     root = ft.SafeArea(expand=True, content=document_view)

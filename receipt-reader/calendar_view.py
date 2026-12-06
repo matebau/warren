@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
@@ -11,12 +10,10 @@ import flet as ft
 
 from calendar_sync import (
     CalendarConfig,
-    CalendarError,
     CalendarEvent,
     CalendarStore,
     compute_free_slots,
     local_tz,
-    sync_calendar,
 )
 
 
@@ -33,8 +30,12 @@ def create_calendar_view(
     page: ft.Page,
     store: CalendarStore,
     get_config: Callable[[], CalendarConfig],
-    on_open_setup: Callable[[], Awaitable[None]],
-) -> tuple[ft.Column, Callable[[], None]]:
+    on_connect_phone: Callable[[], Awaitable[None]],
+    on_sync_now: Callable[[], Awaitable[None]],
+    on_open_import: Callable[[], Awaitable[None]],
+    *,
+    is_android: bool = False,
+) -> tuple[ft.Column, Callable[[str], None]]:
     """Build a clean, single-column phone-friendly Calendar screen."""
     selected_range = "30d"  # "7d" | "30d" | "all"
     busy = False
@@ -57,7 +58,6 @@ def create_calendar_view(
         span = 7 if selected_range == "7d" else 30
         horizon = today + timedelta(days=span)
         upcoming = [ev for ev in events if today <= ev.start.date() <= horizon]
-        # If all synced events are in another month (e.g., imported semester/demo feed), show them cleanly
         return upcoming if upcoming else events
 
     def _day_card(day: date, day_events: list[CalendarEvent]) -> ft.Container:
@@ -122,27 +122,54 @@ def create_calendar_view(
 
     def _render_list() -> None:
         cfg = get_config()
-        if cfg.email and cfg.is_configured:
-            subtitle.value = f"{cfg.email} · {cfg.mode_label}"
-        elif cfg.email:
-            subtitle.value = f"{cfg.email} · {len(events)} saved" if events else cfg.email
+        if cfg.use_device_calendar:
+            subtitle.value = f"Phone calendar · {len(events)} events"
         elif cfg.is_configured:
-            subtitle.value = f"Connected · {cfg.mode_label}"
+            subtitle.value = f"{cfg.mode_label} · {len(events)} events"
+        elif events:
+            subtitle.value = f"{len(events)} imported events"
         else:
-            subtitle.value = f"{len(events)} imported events" if events else "No calendar connected"
+            subtitle.value = "Calendar not connected"
 
         shown = _filtered_events()
         if not shown:
+            actions: list[ft.Control] = []
+            if is_android:
+                actions.append(
+                    ft.Row(
+                        [
+                            ft.FilledButton(
+                                "Connect Phone Calendar",
+                                icon=ft.Icons.CALENDAR_MONTH,
+                                on_click=_handle_connect_phone,
+                                expand=True,
+                            )
+                        ]
+                    )
+                )
+            actions.append(
+                ft.Row(
+                    [
+                        ft.TextButton(
+                            "Import .ics file or link",
+                            icon=ft.Icons.UPLOAD_FILE,
+                            on_click=_handle_open_import,
+                        )
+                    ]
+                )
+            )
             empty_controls: list[ft.Control] = [
-                ft.Text("No calendar events yet.", size=15, weight=ft.FontWeight.W_600),
+                ft.Text("Connect your calendar", size=16, weight=ft.FontWeight.W_600),
                 ft.Text(
-                    "Set your email and Google Calendar link (or upload an .ics file) in Profile to see your schedule here.",
+                    (
+                        "Tap once to allow Warren to read your phone's calendar (Google Calendar, Neptun, etc.)."
+                        if is_android
+                        else "Import a calendar .ics file or iCal link to view your schedule here."
+                    ),
                     size=13,
                     color=ft.Colors.ON_SURFACE_VARIANT,
                 ),
-                ft.Row(
-                    [ft.FilledButton("Set up Calendar", icon=ft.Icons.CALENDAR_MONTH, on_click=_open_setup)],
-                ),
+                *actions,
             ]
             event_list.controls = [
                 ft.Container(
@@ -172,7 +199,7 @@ def create_calendar_view(
                 btn.style = None
 
         sync_button.disabled = busy
-        setup_button.disabled = busy
+        import_button.disabled = busy
 
     def reload_from_store(message: str = "") -> None:
         nonlocal events
@@ -184,19 +211,25 @@ def create_calendar_view(
         status.visible = bool(message)
         _render_list()
 
-    async def _open_setup(event) -> None:
-        if not busy:
-            await on_open_setup()
-
-    async def _sync_now(event) -> None:
-        nonlocal busy, events
+    async def _handle_connect_phone(event) -> None:
+        nonlocal busy
         if busy:
             return
-        cfg = get_config()
-        if not cfg.is_configured:
-            status.value = "Add your calendar link or access token in Profile first."
-            status.visible = True
+        busy = True
+        status.value = "Requesting calendar access…"
+        status.visible = True
+        _render_list()
+        page.update()
+        try:
+            await on_connect_phone()
+        finally:
+            busy = False
+            _render_list()
             page.update()
+
+    async def _handle_sync_now(event) -> None:
+        nonlocal busy
+        if busy:
             return
         busy = True
         status.value = "Syncing calendar…"
@@ -204,17 +237,15 @@ def create_calendar_view(
         _render_list()
         page.update()
         try:
-            events = await asyncio.to_thread(sync_calendar, cfg, store)
-            status.value = f"Synced {len(events)} events."
-        except CalendarError as exc:
-            status.value = str(exc)
-        except Exception as exc:
-            status.value = f"Calendar sync failed. {exc}"
+            await on_sync_now()
         finally:
             busy = False
-            status.visible = bool(status.value)
             _render_list()
             page.update()
+
+    async def _handle_open_import(event) -> None:
+        if not busy:
+            await on_open_import()
 
     def _make_range_handler(key: str):
         async def _handler(event) -> None:
@@ -232,14 +263,14 @@ def create_calendar_view(
         "30d": ft.OutlinedButton("30 days", on_click=_make_range_handler("30d")),
         "all": ft.OutlinedButton("All", on_click=_make_range_handler("all")),
     }
-    sync_button = ft.IconButton(ft.Icons.REFRESH, tooltip="Sync calendar", on_click=_sync_now)
-    setup_button = ft.IconButton(ft.Icons.SETTINGS_OUTLINED, tooltip="Calendar setup", on_click=_open_setup)
+    sync_button = ft.IconButton(ft.Icons.REFRESH, tooltip="Sync calendar", on_click=_handle_sync_now)
+    import_button = ft.IconButton(ft.Icons.UPLOAD_FILE, tooltip="Import .ics / link", on_click=_handle_open_import)
 
     reload_from_store()
 
     view = ft.Column(
         [
-            ft.Row([subtitle, sync_button, setup_button], vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ft.Row([subtitle, sync_button, import_button], vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Row(list(range_buttons.values()), spacing=8, wrap=True),
             status,
             event_list,
