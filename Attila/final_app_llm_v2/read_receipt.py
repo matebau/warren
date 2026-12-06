@@ -19,6 +19,7 @@ import time
 from base64 import b32encode
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 from datetime import date as Date
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -306,19 +307,30 @@ def normalized_receipt_text(text: str | None) -> str:
     return " ".join(cleaned.split())
 
 
-def _read_saved_receipts(paths: Iterable[Path]) -> Iterator[Receipt]:
+@dataclass(frozen=True, slots=True)
+class SavedReceipt:
+    path: Path
+    receipt: Receipt
+
+
+def _read_saved_receipts(paths: Iterable[Path]) -> Iterator[SavedReceipt]:
     for path in paths:
         if not path.is_file():
             continue
         try:
-            yield Receipt.model_validate_json(path.read_bytes())
+            yield SavedReceipt(path, Receipt.model_validate_json(path.read_bytes()))
         except (FileNotFoundError, ValidationError):
             continue
 
 
-def iter_saved_receipts(*, output_dir: Path | None = None) -> Iterator[Receipt]:
+def iter_saved_receipt_records(*, output_dir: Path | None = None) -> Iterator[SavedReceipt]:
     directory = OUTPUT_DIR if output_dir is None else output_dir
     yield from _read_saved_receipts(sorted(directory.glob("*.json"), reverse=True))
+
+
+def iter_saved_receipts(*, output_dir: Path | None = None) -> Iterator[Receipt]:
+    for record in iter_saved_receipt_records(output_dir=output_dir):
+        yield record.receipt
 
 
 def _image_filename_key(image_sha256: str) -> str:
@@ -327,11 +339,16 @@ def _image_filename_key(image_sha256: str) -> str:
     return b32encode(bytes.fromhex(image_sha256)).decode("ascii").rstrip("=").lower()
 
 
-def find_duplicate_image(image_sha256: str, *, output_dir: Path | None = None) -> Receipt | None:
+def find_saved_receipt_by_image(image_sha256: str, *, output_dir: Path | None = None) -> SavedReceipt | None:
     directory = OUTPUT_DIR if output_dir is None else output_dir
     key = _image_filename_key(image_sha256)
     matches = sorted(directory.glob(f"receipt-*-{key}.json"), reverse=True)
     return next(_read_saved_receipts(matches), None)
+
+
+def find_duplicate_image(image_sha256: str, *, output_dir: Path | None = None) -> Receipt | None:
+    record = find_saved_receipt_by_image(image_sha256, output_dir=output_dir)
+    return record.receipt if record else None
 
 
 def _merchant_name(text: str | None) -> str:

@@ -39,6 +39,14 @@ class TestReceiptImports(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((first.state, second.state), ("saved", "already_saved"))
             self.assertEqual(scan.call_count, 1)
             self.assertEqual(list(iter_saved_receipts(output_dir=output)), [RECEIPT])
+            self.assertEqual(first.saved_path, second.saved_path)
+            await imports.delete_saved(first.saved_path)
+            self.assertEqual(imports.jobs, [])
+
+            rescan = imports.enqueue("first.jpg", b"same photo", "test-key")
+            await asyncio.wait_for(rescan.task, timeout=5)
+            self.assertEqual(rescan.state, "saved")
+            self.assertEqual(scan.call_count, 2)
 
     async def test_duplicate_review_never_blocks_the_next_import(self):
         other = RECEIPT.model_copy(update={"merchant": "Other market"})
@@ -124,3 +132,38 @@ class TestReceiptImports(unittest.IsolatedAsyncioTestCase):
                 text = [control.value for control in descendants(dialog.content) if isinstance(control, ft.Text)]
                 self.assertIn("Test Market", text)
                 self.assertIn("1,250 HUF", text)
+
+    async def test_saved_receipts_delete_requires_confirmation_and_targets_one_file(self):
+        page = MagicMock(platform=ft.PagePlatform.ANDROID, web=False, views=[ft.View()], close_drawer=AsyncMock())
+        with TemporaryDirectory() as folder, patch.dict(os.environ, {"FLET_APP_STORAGE_DATA": folder}), patch("main.fss", None):
+            output = Path(folder) / "receipts"
+            output.mkdir()
+            older = output / "legacy-receipt.json"
+            newer = output / "receipt-recent.json"
+            for path in (older, newer):
+                path.write_text(RECEIPT.model_dump_json(), encoding="utf-8")
+
+            await main(page)
+            await page.drawer.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=1)))
+            root = page.add.call_args.args[0]
+            saved = next(control for control in descendants(root.content) if getattr(control, "content", None) == "Saved receipts")
+            await saved.on_click(None)
+            history = page.show_dialog.call_args.args[0]
+            tiles = history.content.content
+            self.assertEqual(len(tiles.controls), 2)
+
+            await tiles.controls[0].on_click(None)
+            details = page.show_dialog.call_args.args[0]
+            details.open = True
+            await details.actions[0].on_click(None)
+            self.assertEqual(details.title.value, "Delete receipt?")
+            await details.actions[0].on_click(None)
+            self.assertTrue(newer.is_file())
+            self.assertEqual(details.title.value, "Receipt details")
+
+            await details.actions[0].on_click(None)
+            await details.actions[1].on_click(None)
+            page.pop_dialog.assert_called_once()
+            self.assertEqual(len(tiles.controls), 1)
+            self.assertFalse(newer.exists())
+            self.assertTrue(older.is_file())

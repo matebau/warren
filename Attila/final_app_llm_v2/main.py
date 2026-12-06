@@ -7,6 +7,7 @@ import json
 import os
 from collections import defaultdict
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 import flet as ft
@@ -36,14 +37,14 @@ try:
     from read_receipt import (
         IMAGE_TYPES,
         OUTPUT_DIR,
-        iter_saved_receipts,
+        iter_saved_receipt_records,
     )
 except ImportError:
     BankStatement = None  # type: ignore[assignment,misc]
     IMAGE_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
     OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
-    def iter_saved_receipts(output_dir: Path = OUTPUT_DIR):  # type: ignore[misc]
+    def iter_saved_receipt_records(output_dir: Path = OUTPUT_DIR):  # type: ignore[misc]
         return iter(())
 
     def iter_saved_statements(output_dir: Path = OUTPUT_DIR):  # type: ignore[misc]
@@ -659,6 +660,13 @@ async def main(page: ft.Page) -> None:
         refresh()
         receipt_imports.enqueue(name, data, api_key)
 
+    async def delete_saved_receipt(path: Path) -> None:
+        await receipt_imports.delete_saved(path)
+        refresh_receipt_activity()
+        if active_section == 0:
+            rebuild_home()
+        page.update()
+
     async def open_saved_receipts(_event) -> None:
         nonlocal busy
         if busy or camera is not None:
@@ -666,8 +674,8 @@ async def main(page: ft.Page) -> None:
         busy = True
         refresh()
         try:
-            receipts = await asyncio.to_thread(lambda: list(iter_saved_receipts(output_dir=output_dir)))
-            page.show_dialog(saved_receipts_dialog(page, receipts))
+            receipts = await asyncio.to_thread(lambda: list(iter_saved_receipt_records(output_dir=output_dir)))
+            page.show_dialog(saved_receipts_dialog(page, receipts, on_delete=delete_saved_receipt))
         except OSError:
             status.value = "Could not read the saved receipts."
         finally:
@@ -1102,7 +1110,10 @@ async def main(page: ft.Page) -> None:
 
         async def open_receipt(_event) -> None:
             if job.receipt is not None:
-                page.show_dialog(receipt_details_dialog(page, job.receipt))
+                on_delete = partial(delete_saved_receipt, job.saved_path) if job.saved_path is not None else None
+                page.show_dialog(receipt_details_dialog(
+                    page, job.receipt, on_delete=on_delete,
+                ))
 
         async def retry(_event) -> None:
             receipt_imports.retry(job, gemini_api_key())

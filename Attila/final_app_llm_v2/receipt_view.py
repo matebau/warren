@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
 import flet as ft
 
 if TYPE_CHECKING:
-    from read_receipt import Receipt, ReceiptItem
+    from pathlib import Path
+
+    from read_receipt import Receipt, ReceiptItem, SavedReceipt
 
 
 def _number(value: float) -> str:
@@ -82,26 +85,100 @@ def receipt_card(receipt: Receipt) -> ft.Column:
     )
 
 
-def receipt_details_dialog(page: ft.Page, receipt: Receipt) -> ft.AlertDialog:
+def receipt_details_dialog(
+    page: ft.Page, receipt: Receipt, *, on_delete: Callable[[], Awaitable[None]] | None = None,
+) -> ft.AlertDialog:
     async def close(_event) -> None:
         page.pop_dialog()
 
-    return ft.AlertDialog(
+    details = ft.Container(width=360, content=receipt_card(receipt))
+    dialog = ft.AlertDialog(
         title=ft.Text("Receipt details"),
-        content=ft.Container(width=360, content=receipt_card(receipt)),
+        content=details,
         scrollable=True,
         actions=[ft.TextButton("Close", on_click=close)],
     )
+    if on_delete is None:
+        return dialog
+
+    async def cancel_delete(_event) -> None:
+        dialog.title = ft.Text("Receipt details")
+        dialog.content = details
+        dialog.actions = detail_actions
+        dialog.modal = False
+        page.update()
+
+    async def request_delete(_event) -> None:
+        error = ft.Text(color=ft.Colors.ERROR, visible=False)
+
+        async def delete(_ev) -> None:
+            if confirm.disabled:
+                return
+            confirm.disabled = cancel.disabled = True
+            error.visible = False
+            page.update()
+            try:
+                await on_delete()
+            except OSError:
+                error.value = "Could not delete this receipt. Try again."
+                error.visible = True
+                confirm.disabled = cancel.disabled = False
+                page.update()
+                return
+            if dialog.open:
+                page.pop_dialog()
+
+        cancel = ft.TextButton("Cancel", on_click=cancel_delete)
+        confirm = ft.FilledButton(
+            "Delete", on_click=delete,
+            style=ft.ButtonStyle(color=ft.Colors.ON_ERROR, bgcolor=ft.Colors.ERROR),
+        )
+        dialog.title = ft.Text("Delete receipt?")
+        dialog.content = ft.Container(
+            width=360,
+            content=ft.Column(
+                [
+                    ft.Text(_merchant(receipt), weight=ft.FontWeight.W_600),
+                    ft.Text(f"{receipt.date or 'Unknown date'} · {receipt_total_text(receipt)}"),
+                    ft.Text("This permanently removes the saved receipt from Warren."),
+                    error,
+                ],
+                tight=True,
+                spacing=8,
+            ),
+        )
+        dialog.actions = [cancel, confirm]
+        dialog.modal = True
+        page.update()
+
+    detail_actions = [
+        ft.TextButton("Delete", style=ft.ButtonStyle(color=ft.Colors.ERROR), on_click=request_delete),
+        *dialog.actions,
+    ]
+    dialog.actions = detail_actions
+    return dialog
 
 
-def saved_receipts_dialog(page: ft.Page, receipts: list[Receipt]) -> ft.AlertDialog:
+def saved_receipts_dialog(
+    page: ft.Page, receipts: list[SavedReceipt], *, on_delete: Callable[[Path], Awaitable[None]],
+) -> ft.AlertDialog:
     """Show receipts in storage order, with the newest imports first."""
+    content = ft.Column(spacing=0, tight=True)
+
     async def close(_event) -> None:
         page.pop_dialog()
 
-    def receipt_tile(receipt: Receipt) -> ft.ListTile:
+    def receipt_tile(record: SavedReceipt) -> ft.ListTile:
+        receipt = record.receipt
+
+        async def delete() -> None:
+            await on_delete(record.path)
+            receipts[:] = [item for item in receipts if item.path != record.path]
+            render()
+            page.update()
+
         async def open_receipt(_event) -> None:
-            page.show_dialog(receipt_details_dialog(page, receipt))
+            page.show_dialog(receipt_details_dialog(page, receipt, on_delete=delete))
 
         return ft.ListTile(
             title=ft.Text(_merchant(receipt), max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
@@ -110,9 +187,12 @@ def saved_receipts_dialog(page: ft.Page, receipts: list[Receipt]) -> ft.AlertDia
             on_click=open_receipt,
         )
 
-    content: ft.Control = ft.Text("No receipts saved yet.")
-    if receipts:
-        content = ft.Column([receipt_tile(receipt) for receipt in receipts], spacing=0, tight=True)
+    def render() -> None:
+        content.controls = [receipt_tile(record) for record in receipts] if receipts else [
+            ft.Text("No receipts saved yet."),
+        ]
+
+    render()
     return ft.AlertDialog(
         title=ft.Text("Saved receipts"),
         content=ft.Container(width=360, content=content),
