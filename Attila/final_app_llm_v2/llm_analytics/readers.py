@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import sqlite3
+import sys
 from collections.abc import Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from importlib.resources import files
 from pathlib import Path
 
 
@@ -29,7 +33,7 @@ class FinanceTx:
         st = self.status.strip().lower()
         if st not in {"completed", "booked", "posted", "confirmed"}:
             return False
-        return self.signed_minor < 0 or self.direction.strip().lower() in {"out", "debit", "outflow"}
+        return self.signed_minor < 0 or self.direction.strip().lower() in {"out", "debit", "outflow", "outgoing"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,33 +223,165 @@ def _read_legacy_json_statements(storage_root: Path) -> list[FinanceTx]:
     return rows
 
 
+_SAMPLE_MARKER = "finance-sample-v1.initialized"
+_SAMPLE_CSV_NAME = "warren_demo_revolut_huf.csv"
+
+
+def ensure_sample_finance_seeded(storage_root: Path) -> None:
+    """Lazily seed the bundled Revolut sample SQLite DB once if neither marker nor synthetic DB exists."""
+    root = Path(storage_root)
+    if (root / _SAMPLE_MARKER).is_file():
+        return
+    synth_db = root / "finance-statements" / "revolut-statement-synthetic-v1.sqlite3"
+    if synth_db.is_file():
+        return
+
+    app_dir = Path(__file__).resolve().parent.parent
+    ext_src = app_dir / "extensions" / "warren_finance_notifications" / "src"
+    added_paths: list[str] = []
+    for candidate in (app_dir, ext_src):
+        s = str(candidate)
+        if candidate.is_dir() and s not in sys.path:
+            sys.path.insert(0, s)
+            added_paths.append(s)
+    try:
+        from finance_dashboard_model import seed_sample
+        from statement_import import StatementStore
+
+        store = StatementStore(root / "finance-statements")
+        seed_sample(store, root)
+    except Exception:
+        # Fall back cleanly to _read_bundled_sample_csv() if StatementStore isn't available or rejects timestamps.
+        pass
+    finally:
+        for s in added_paths:
+            if s in sys.path:
+                sys.path.remove(s)
+
+
+def _read_bundled_sample_csv() -> list[FinanceTx]:
+    """Pure-stdlib fallback reader for the bundled Revolut sample CSV when SQLite seeding cannot run."""
+    csv_text: str | None = None
+    try:
+        asset = files("warren_finance_notifications").joinpath("assets", _SAMPLE_CSV_NAME)
+        csv_text = asset.read_bytes().decode("utf-8-sig")
+    except Exception:
+        fallback_path = (
+            Path(__file__).resolve().parent.parent
+            / "extensions"
+            / "warren_finance_notifications"
+            / "src"
+            / "warren_finance_notifications"
+            / "assets"
+            / _SAMPLE_CSV_NAME
+        )
+        if fallback_path.is_file():
+            try:
+                csv_text = fallback_path.read_bytes().decode("utf-8-sig")
+            except OSError:
+                csv_text = None
+    if not csv_text:
+        return []
+
+    rows: list[FinanceTx] = []
+    for rec in csv.DictReader(io.StringIO(csv_text)):
+        started = str(rec.get("Started Date") or "").strip()
+        d = _parse_iso_date(started)
+        if d is None:
+            continue
+        try:
+            amt = float(rec.get("Amount") or 0)
+            fee = float(rec.get("Fee") or 0)
+        except (TypeError, ValueError):
+            continue
+        signed_minor = int(round(amt * 100))
+        fee_minor = max(0, int(round(fee * 100)))
+        raw_type = str(rec.get("Type") or "").strip()
+        raw_state = str(rec.get("State") or "").strip().lower()
+        direction = "outgoing" if signed_minor < 0 else "incoming" if signed_minor > 0 else "neutral"
+        cls = "card_purchase" if (raw_type == "Card Payment" and signed_minor < 0) else raw_type.lower()
+        rows.append(
+            FinanceTx(
+                day=d,
+                started_local=started,
+                merchant=str(rec.get("Description") or "").strip() or "Unknown merchant",
+                amount_major=abs(signed_minor) / 100.0,
+                signed_minor=signed_minor,
+                fee_minor=fee_minor,
+                currency=str(rec.get("Currency") or "HUF").strip().upper() or "HUF",
+                classification=cls,
+                direction=direction,
+                status=raw_state,
+            )
+        )
+    rows.sort(key=lambda t: (t.day, t.started_local, t.merchant))
+    return rows
+
+
+def load_finance_observations_with_source(
+    storage_root: Path, *, include_sample: bool = True
+) -> tuple[list[FinanceTx], str]:
+    """Read finance rows, returning (transactions, source_kind) where source_kind is 'personal'|'sample'|'none'."""
+    root = Path(storage_root)
+
+    # 1. Personal Revolut SQLite DBs take priority over sample data
+    personal_rows: list[FinanceTx] = []
+    seen_keys: set[tuple[str, str, int, str]] = set()
+    for db_path in _list_finance_dbs(root):
+        if "personal" not in db_path.stem.lower():
+            continue
+        for tx in _read_finance_db(db_path):
+            dedup_key = (tx.started_local, tx.merchant, tx.signed_minor, tx.currency)
+            if dedup_key not in seen_keys:
+                seen_keys.add(dedup_key)
+                personal_rows.append(tx)
+    if personal_rows:
+        personal_rows.sort(key=lambda t: (t.day, t.started_local, t.merchant))
+        return personal_rows, "personal"
+
+    # 2. Legacy personal JSON statements
+    legacy_rows: list[FinanceTx] = []
+    for tx in _read_legacy_json_statements(root):
+        dedup_key = (tx.started_local, tx.merchant, tx.signed_minor, tx.currency)
+        if dedup_key not in seen_keys:
+            seen_keys.add(dedup_key)
+            legacy_rows.append(tx)
+    if legacy_rows:
+        legacy_rows.sort(key=lambda t: (t.day, t.started_local, t.merchant))
+        return legacy_rows, "personal"
+
+    if not include_sample:
+        return [], "none"
+
+    # 3. Sample / synthetic SQLite DBs (auto-seeding once if never initialized yet)
+    ensure_sample_finance_seeded(root)
+    sample_rows: list[FinanceTx] = []
+    for db_path in _list_finance_dbs(root):
+        if "personal" in db_path.stem.lower():
+            continue
+        for tx in _read_finance_db(db_path):
+            dedup_key = (tx.started_local, tx.merchant, tx.signed_minor, tx.currency)
+            if dedup_key not in seen_keys:
+                seen_keys.add(dedup_key)
+                sample_rows.append(tx)
+    if sample_rows:
+        sample_rows.sort(key=lambda t: (t.day, t.started_local, t.merchant))
+        return sample_rows, "sample"
+
+    # 4. Pure-CSV fallback if SQLite seeding couldn't run and sample wasn't explicitly cleared
+    synth_db = root / "finance-statements" / "revolut-statement-synthetic-v1.sqlite3"
+    if not (root / _SAMPLE_MARKER).is_file() and not synth_db.is_file():
+        csv_rows = _read_bundled_sample_csv()
+        if csv_rows:
+            return csv_rows, "sample"
+
+    return [], "none"
+
+
 def load_finance_observations(storage_root: Path, *, include_sample: bool = True) -> list[FinanceTx]:
     """Read transactions across ALL finance SQLite stores (personal + synthetic fallback) & legacy JSON."""
-    all_rows: list[FinanceTx] = []
-    seen_keys: set[tuple[str, str, int, str]] = set()
-
-    for db_path in _list_finance_dbs(storage_root):
-        if not include_sample and any(label in db_path.stem.lower() for label in ("synthetic", "demo")):
-            continue
-        db_rows = _read_finance_db(db_path)
-        for tx in db_rows:
-            dedup_key = (tx.started_local, tx.merchant, tx.signed_minor, tx.currency)
-            if dedup_key not in seen_keys:
-                seen_keys.add(dedup_key)
-                all_rows.append(tx)
-        # If personal DB has data, prefer personal data over synthetic demo to avoid mixing fake & real rows
-        if db_rows and "personal" in db_path.name.lower():
-            break
-
-    if not all_rows:
-        for tx in _read_legacy_json_statements(storage_root):
-            dedup_key = (tx.started_local, tx.merchant, tx.signed_minor, tx.currency)
-            if dedup_key not in seen_keys:
-                seen_keys.add(dedup_key)
-                all_rows.append(tx)
-
-    all_rows.sort(key=lambda t: (t.day, t.started_local, t.merchant))
-    return all_rows
+    rows, _source = load_finance_observations_with_source(storage_root, include_sample=include_sample)
+    return rows
 
 
 def load_receipts(storage_root: Path) -> list[ReceiptRecord]:
@@ -373,23 +509,7 @@ def compute_free_windows(
     return slots
 
 
-def _find_health_db(storage_root: Path) -> Path | None:
-    for name in ("demo-seeder-history-v1.sqlite3", "toolbox-history-v1.sqlite3"):
-        p = storage_root / name
-        if p.is_file():
-            return p
-    return None
-
-
-def load_health_days(storage_root: Path, *, include_sample: bool = True) -> dict[date, HealthDay]:
-    """Read daily aggregates and derived_sleep from warren_health_connect SQLite cache.
-
-    Strictly preserves None for missing readings (never replaces NULL with 0).
-    """
-    db_path = _find_health_db(storage_root) if include_sample else storage_root / "toolbox-history-v1.sqlite3"
-    if db_path is None or not db_path.is_file():
-        return {}
-
+def _read_health_db(db_path: Path) -> dict[date, HealthDay]:
     steps_by_day: dict[date, int | None] = {}
     sleep_by_day: dict[date, float | None] = {}
     exercise_by_day: dict[date, int | None] = {}
@@ -435,3 +555,30 @@ def load_health_days(storage_root: Path, *, include_sample: bool = True) -> dict
         )
         for d in sorted(all_days)
     }
+
+
+def load_health_days(storage_root: Path, *, include_sample: bool = True) -> dict[date, HealthDay]:
+    """Read daily aggregates and derived_sleep from warren_health_connect SQLite cache.
+
+    Checks personal toolbox DB first and falls back to demo-seeder DB when include_sample=True,
+    so an empty initialized SQLite file never shadows a populated one.
+    """
+    candidates = (
+        ("toolbox-history-v1.sqlite3", "demo-seeder-history-v1.sqlite3")
+        if include_sample
+        else ("toolbox-history-v1.sqlite3",)
+    )
+    fallback: dict[date, HealthDay] = {}
+    for name in candidates:
+        db_path = storage_root / name
+        if not db_path.is_file():
+            continue
+        parsed = _read_health_db(db_path)
+        if any(
+            h.steps is not None or h.sleep_hours is not None or h.exercise_minutes is not None
+            for h in parsed.values()
+        ):
+            return parsed
+        if parsed and not fallback:
+            fallback = parsed
+    return fallback

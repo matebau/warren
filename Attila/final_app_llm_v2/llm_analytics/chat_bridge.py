@@ -25,12 +25,23 @@ def build_personal_context_for_prompt(
     as_of: date | None = None,
     include_personal_data: bool = True,
     persist_cache: bool = True,
+    include_sample: bool = True,
 ) -> str:
     """Build the opt-in personal briefing string for a single chat prompt."""
     if not include_personal_data:
         return ""
-    snapshot = build_analytics_snapshot(storage_root, as_of=as_of, persist_cache=persist_cache)
-    return build_llm_briefing(snapshot, user_prompt=user_prompt, storage_root=storage_root)
+    snapshot = build_analytics_snapshot(
+        storage_root,
+        as_of=as_of,
+        persist_cache=persist_cache,
+        include_sample=include_sample,
+    )
+    return build_llm_briefing(
+        snapshot,
+        user_prompt=user_prompt,
+        storage_root=storage_root,
+        include_sample=include_sample,
+    )
 
 
 def build_augmented_instruction(base_instruction: str, personal_context: str) -> str:

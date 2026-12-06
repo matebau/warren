@@ -79,6 +79,7 @@ def find_targeted_evidence(
     user_prompt: str,
     *,
     max_rows: int = 20,
+    include_sample: bool = True,
 ) -> str:
     """Match specific merchant names, receipt items, or months mentioned in `user_prompt`."""
     prompt_lower = user_prompt.lower()
@@ -90,7 +91,10 @@ def find_targeted_evidence(
     if not tokens and not mentioned_months:
         return ""
 
-    outflows = [tx for tx in load_finance_observations(storage_root) if tx.is_completed_outflow]
+    outflows = [
+        tx for tx in load_finance_observations(storage_root, include_sample=include_sample)
+        if tx.is_completed_outflow
+    ]
     receipts = load_receipts(storage_root)
 
     matched_txs = []
@@ -146,6 +150,7 @@ def build_llm_briefing(
     user_prompt: str = "",
     storage_root: Path | None = None,
     recent_days: int = 14,
+    include_sample: bool = True,
 ) -> str:
     """Format a compact, privacy-safe, deterministic briefing for Gemini's system_instruction."""
     window_end = snapshot.analysis_window_end or snapshot.as_of
@@ -155,16 +160,25 @@ def build_llm_briefing(
         if snapshot.finance_date_range
         else "none"
     )
+    source_tag = (
+        " [sample data]"
+        if snapshot.finance_source == "sample"
+        else " [personal statements]"
+        if snapshot.finance_source == "personal"
+        else ""
+    )
     lines: list[str] = [
         "[WARREN LOCAL ANALYTICS — COMPUTED BY PYTHON ON DEVICE]",
         (
             "Rules for using this data: Cite only the numbers below. Never invent transactions or readings. "
             "Treat 'no reading' / 'no data' as missing (never as zero). "
+            "If Finance is marked [sample data], use those sample transactions directly to answer the user's question "
+            "and note briefly that they come from the sample dataset. "
             "When a correlation says 'insufficient sample', do NOT claim a reliable trend."
         ),
         (
             f"Today: {snapshot.as_of.isoformat()} | Coverage: "
-            f"Finance={snapshot.finance_days_covered}d ({snapshot.total_purchases} purchases, range {range_str}), "
+            f"Finance={snapshot.finance_days_covered}d ({snapshot.total_purchases} purchases{source_tag}, range {range_str}), "
             f"Receipts={snapshot.receipt_count}, "
             f"Calendar={snapshot.calendar_event_count} events, "
             f"Health={snapshot.health_days_covered}d"
@@ -216,7 +230,7 @@ def build_llm_briefing(
             lines.append(_fmt_daily_row(r))
 
     if user_prompt and storage_root is not None:
-        targeted = find_targeted_evidence(storage_root, user_prompt)
+        targeted = find_targeted_evidence(storage_root, user_prompt, include_sample=include_sample)
         if targeted:
             lines.append("")
             lines.append(targeted)

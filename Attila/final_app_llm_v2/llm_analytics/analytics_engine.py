@@ -16,7 +16,7 @@ from .readers import (
     ReceiptRecord,
     compute_free_windows,
     load_calendar_events,
-    load_finance_observations,
+    load_finance_observations_with_source,
     load_health_days,
     load_receipts,
 )
@@ -94,6 +94,7 @@ class AnalyticsSnapshot:
     analysis_window_end: date | None = None
     monthly_totals: tuple[tuple[str, dict[str, float], int], ...] = ()
     top_merchants_all_time: tuple[tuple[str, float, int, str], ...] = ()
+    finance_source: str = "none"
 
 
 def _day_spend(row: DailyPattern, currency: str) -> float:
@@ -222,12 +223,15 @@ def build_analytics_snapshot(
     as_of: date | None = None,
     lookback_days: int = 365,
     persist_cache: bool = True,
+    include_sample: bool = True,
 ) -> AnalyticsSnapshot:
     """Join all 4 local stores by YYYY-MM-DD across full history, cache into analytics.sqlite3, and compute stats."""
-    finance_rows = load_finance_observations(storage_root)
+    finance_rows, finance_source = load_finance_observations_with_source(
+        storage_root, include_sample=include_sample
+    )
     receipts = load_receipts(storage_root)
     cal_events = load_calendar_events(storage_root)
-    health_by_day = load_health_days(storage_root)
+    health_by_day = load_health_days(storage_root, include_sample=include_sample)
 
     outflows = [tx for tx in finance_rows if tx.is_completed_outflow]
 
@@ -540,4 +544,5 @@ def build_analytics_snapshot(
         analysis_window_end=ref_day,
         monthly_totals=monthly_totals,
         top_merchants_all_time=top_merchants_all_time,
+        finance_source=finance_source,
     )

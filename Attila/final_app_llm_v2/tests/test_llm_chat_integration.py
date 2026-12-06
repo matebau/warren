@@ -111,22 +111,26 @@ class TestLlmChatIntegration(unittest.TestCase):
                 self.assertIn("Last 30 days", expanded_texts)
                 self.assertIn("Custom period", expanded_texts)
 
+                self.assertEqual(data_button.content, "My Data off")
+                self.assertFalse(data_scope.visible)
+
                 period_row = quick_tray_slot.content.content.controls[-1]
                 last_30_btn = next(b for b in period_row.controls if getattr(b, "content", "") == "Last 30 days")
                 _run_coro(last_30_btn.on_click(None))
                 self.assertFalse(quick_tray_slot.visible)
                 self.assertIn("last 30 days", composer.value)
                 self.assertIn("three things", composer.value)
+                # Selecting an Analyze my habits period auto-enables My Data
+                self.assertEqual(data_button.content, "My Data on")
+                self.assertTrue(data_scope.visible)
+                self.assertIn("Next message", data_scope.value)
 
+                _run_coro(data_button.on_click(None))
                 self.assertEqual(data_button.content, "My Data off")
                 self.assertFalse(data_scope.visible)
                 _run_coro(data_button.on_click(None))
                 self.assertEqual(data_button.content, "My Data on")
                 self.assertTrue(data_scope.visible)
-                self.assertIn("Next message", data_scope.value)
-                _run_coro(data_button.on_click(None))
-                self.assertEqual(data_button.content, "My Data off")
-                self.assertFalse(data_scope.visible)
 
     def test_personal_context_builder_reads_real_sqlite_stores(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -273,6 +277,23 @@ class TestLlmChatIntegration(unittest.TestCase):
         tracking_py = (APP_ROOT / "finance_tracking.py").read_text(encoding="utf-8")
         self.assertNotIn("15 min", tracking_py)
         self.assertNotIn("15 minutes", tracking_py)
+
+    def test_fresh_storage_auto_seeds_sample_data_for_chat_while_home_excludes_sample(self) -> None:
+        from llm_analytics.readers import load_finance_observations
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Home calls include_sample=False -> must stay empty when no personal statement exists
+            self.assertEqual(load_finance_observations(root, include_sample=False), [])
+
+            # Chat calls build_personal_context_for_prompt (include_sample=True) -> auto-seeds & reads sample CSV
+            ctx = build_personal_context_for_prompt(
+                root, "How much did I spend at Lidl in the last 30 days?"
+            )
+            self.assertIn("218 purchases [sample data]", ctx)
+            self.assertIn("809,070 HUF", ctx)
+            self.assertIn("Lidl", ctx)
+            self.assertTrue((root / "finance-statements" / "revolut-statement-synthetic-v1.sqlite3").is_file())
 
 
 if __name__ == "__main__":

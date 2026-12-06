@@ -198,7 +198,8 @@ def create_chat_view(
                     width=340,
                     content=ft.Text(
                         "When My Data is on, Warren can send spending, receipt, calendar and health details "
-                        "from this device to Gemini with each message. Turn it off to stop sharing new device data. "
+                        "from this device (falling back to sample data when no personal statements are imported) "
+                        "to Gemini with each message. Turn it off to stop sharing new device data. "
                         "Earlier messages in this chat can still be included."
                     ),
                 ),
@@ -551,13 +552,15 @@ def create_chat_view(
 
     def _fill_analyze_period(period_label: str):
         async def _handler(_event) -> None:
-            nonlocal show_quick_tray, show_analyze_periods
+            nonlocal show_quick_tray, show_analyze_periods, use_my_data
             if busy:
                 return
             composer.value = ANALYZE_PROMPT.replace("[time period]", period_label)
             show_quick_tray = False
             show_analyze_periods = False
-            update("Turn on My Data to include your local records." if not use_my_data else "")
+            if storage_root is not None and not use_my_data:
+                use_my_data = True
+            update()
 
         return _handler
 
@@ -615,7 +618,11 @@ def create_chat_view(
     send_button = ft.IconButton(ft.Icons.SEND_ROUNDED, tooltip="Send to Gemini", on_click=send)
     shortcuts = ft.TextButton("Prompts", on_click=toggle_quick_tray)
     my_data_button = ft.TextButton("My Data off", on_click=toggle_my_data, visible=storage_root is not None)
-    data_scope = ft.Text("Next message can share spending, receipts, calendar and health with Gemini.", size=12, visible=False)
+    data_scope = ft.Text(
+        "Next message can share spending, receipts, calendar and health (including sample data if no personal CSV is imported) with Gemini.",
+        size=12,
+        visible=False,
+    )
     composer.on_submit = send
     composer.on_change = on_draft_change
 
