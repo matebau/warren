@@ -37,6 +37,8 @@ class CalendarConfig:
     @property
     def mode_label(self) -> str:
         if self.use_device_calendar:
+            if self.email.strip():
+                return f"Phone calendar ({self.email.strip()})"
             return "Phone calendar"
         if self.ics_url.strip():
             return "iCal link"
@@ -480,6 +482,7 @@ def compute_free_slots(
 def parse_device_calendar_payload(
     payload: dict[str, Any],
     *,
+    account_email: str = "",
     tz: tzinfo | None = None,
 ) -> tuple[list[CalendarEvent], list[str]]:
     """Convert Android ``DeviceCalendar.read_events()`` response into ``CalendarEvent`` rows."""
@@ -493,11 +496,17 @@ def parse_device_calendar_payload(
         raise CalendarError(msg)
 
     target_tz = tz or local_tz()
+    email_filter = account_email.strip().lower()
     calendars = [str(c).strip() for c in (payload.get("calendars") or []) if str(c).strip()]
     events: list[CalendarEvent] = []
     for item in payload.get("events") or []:
         if not isinstance(item, dict):
             continue
+        cal_name = str(item.get("calendar_name") or "").strip()
+        acct_name = str(item.get("account_name") or "").strip()
+        if email_filter and (acct_name or cal_name):
+            if email_filter not in {acct_name.lower(), cal_name.lower()}:
+                continue
         try:
             start_ms = int(item["start_ms"])
             end_ms = int(item.get("end_ms") or (start_ms + 3600_000))
@@ -519,7 +528,6 @@ def parse_device_calendar_payload(
             if end_dt <= start_dt:
                 end_dt = start_dt + timedelta(minutes=30)
 
-        cal_name = str(item.get("calendar_name") or "").strip()
         src = "neptun" if "neptun" in cal_name.lower() else "phone"
         title = str(item.get("title") or "Untitled event").strip() or "Untitled event"
         uid = str(item.get("id") or f"android:{start_ms}:{title}")

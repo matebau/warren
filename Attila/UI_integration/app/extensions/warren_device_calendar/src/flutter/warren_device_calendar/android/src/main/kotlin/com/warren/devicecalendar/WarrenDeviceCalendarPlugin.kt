@@ -113,9 +113,10 @@ class WarrenDeviceCalendarPlugin : FlutterPlugin, ActivityAware {
                 val nowMs = System.currentTimeMillis()
                 val startMs = (call.argument<Number>("start_ms")?.toLong()) ?: (nowMs - 14L * DAY_MS)
                 val endMs = (call.argument<Number>("end_ms")?.toLong()) ?: (nowMs + 45L * DAY_MS)
+                val accountEmail = call.argument<String>("account_email")?.trim().orEmpty()
                 executor.execute {
                     try {
-                        val payload = queryDeviceEvents(startMs, endMs)
+                        val payload = queryDeviceEvents(startMs, endMs, accountEmail)
                         mainHandler.post { result.success(payload) }
                     } catch (exc: Exception) {
                         mainHandler.post {
@@ -131,7 +132,13 @@ class WarrenDeviceCalendarPlugin : FlutterPlugin, ActivityAware {
         }
     }
 
-    private fun queryDeviceEvents(startMs: Long, endMs: Long): Map<String, Any> {
+    private fun matchesEmailFilter(filterEmail: String, accountName: String, displayName: String): Boolean {
+        if (filterEmail.isEmpty()) return true
+        return accountName.equals(filterEmail, ignoreCase = true) ||
+            displayName.equals(filterEmail, ignoreCase = true)
+    }
+
+    private fun queryDeviceEvents(startMs: Long, endMs: Long, accountEmail: String = ""): Map<String, Any> {
         val resolver = context.contentResolver
         val calendars = mutableListOf<String>()
         val calProjection = arrayOf(
@@ -149,6 +156,9 @@ class WarrenDeviceCalendarPlugin : FlutterPlugin, ActivityAware {
             while (cursor.moveToNext()) {
                 val displayName = cursor.getString(0)?.trim().orEmpty()
                 val accountName = cursor.getString(1)?.trim().orEmpty()
+                if (!matchesEmailFilter(accountEmail, accountName, displayName)) {
+                    continue
+                }
                 val label = when {
                     displayName.isNotEmpty() -> displayName
                     accountName.isNotEmpty() -> accountName
@@ -173,6 +183,7 @@ class WarrenDeviceCalendarPlugin : FlutterPlugin, ActivityAware {
             CalendarContract.Instances.EVENT_LOCATION,
             CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
             CalendarContract.Instances.STATUS,
+            CalendarContract.Instances.ACCOUNT_NAME,
         )
         val selection = "${CalendarContract.Instances.VISIBLE} = 1"
         val sortOrder = "${CalendarContract.Instances.BEGIN} ASC"
@@ -184,13 +195,17 @@ class WarrenDeviceCalendarPlugin : FlutterPlugin, ActivityAware {
                 if (statusVal == CalendarContract.Events.STATUS_CANCELED) {
                     continue
                 }
+                val calName = cursor.getString(6)?.trim().orEmpty()
+                val accountName = cursor.getString(8)?.trim().orEmpty()
+                if (!matchesEmailFilter(accountEmail, accountName, calName)) {
+                    continue
+                }
                 val eventId = cursor.getLong(0)
                 val title = cursor.getString(1)?.trim().orEmpty().ifEmpty { "Untitled event" }
                 val beginMs = cursor.getLong(2)
                 val endValMs = cursor.getLong(3)
                 val allDay = cursor.getInt(4) == 1
                 val location = cursor.getString(5)?.trim().orEmpty()
-                val calName = cursor.getString(6)?.trim().orEmpty()
 
                 events.add(mapOf(
                     "id" to "android:${eventId}:${beginMs}",
@@ -200,6 +215,7 @@ class WarrenDeviceCalendarPlugin : FlutterPlugin, ActivityAware {
                     "is_all_day" to allDay,
                     "location" to location,
                     "calendar_name" to calName,
+                    "account_name" to accountName,
                 ))
             }
         }
@@ -207,6 +223,7 @@ class WarrenDeviceCalendarPlugin : FlutterPlugin, ActivityAware {
         return mapOf(
             "status" to "ok",
             "timezone" to TimeZone.getDefault().id,
+            "filtered_email" to accountEmail,
             "calendars" to calendars,
             "events" to events,
         )

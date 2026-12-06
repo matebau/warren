@@ -37,15 +37,20 @@ class DeviceCalendar(ft.Service):
         *,
         days_back: int = 14,
         days_ahead: int = 45,
+        account_email: str | None = None,
     ) -> dict[str, Any]:
-        """Query expanded calendar instances on the Android device."""
+        """Query expanded calendar instances on the Android device (optionally filtered by account email)."""
         now = datetime.now(timezone.utc)
         start_ms = int((now - timedelta(days=days_back)).timestamp() * 1000)
         end_ms = int((now + timedelta(days=days_ahead)).timestamp() * 1000)
+        args: dict[str, Any] = {"start_ms": start_ms, "end_ms": end_ms}
+        cleaned_email = (account_email or "").strip()
+        if cleaned_email:
+            args["account_email"] = cleaned_email
         try:
             resp = await self._invoke_method(
                 "readEvents",
-                {"start_ms": start_ms, "end_ms": end_ms},
+                args,
                 timeout=30,
             )
             if isinstance(resp, dict):

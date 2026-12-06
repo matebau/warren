@@ -575,6 +575,7 @@ async def main(page: ft.Page) -> None:
 
         for control in (
             menu_button, gallery_button, camera_button, key_button, connect_calendar_button,
+            sync_email_calendar_button, calendar_email_field,
             disconnect_calendar_button, import_calendar_button, receipts_button,
             statement_button, statements_button, paid_mode_switch, receipt_model_button,
             dark_mode_switch, theme_quick_button,
@@ -624,7 +625,7 @@ async def main(page: ft.Page) -> None:
         subtle_style = ft.ButtonStyle(color=current_palette.intaglio)
         for btn in (connect_calendar_button, camera_button, capture_button, send_button):
             btn.style = primary_style
-        for btn in (key_button, gallery_button, statement_button, cancel_camera_button, change_photo_button):
+        for btn in (key_button, sync_email_calendar_button, gallery_button, statement_button, cancel_camera_button, change_photo_button):
             btn.style = outline_style
         for btn in (disconnect_calendar_button, import_calendar_button, receipts_button, statements_button):
             btn.style = subtle_style
@@ -998,16 +999,20 @@ async def main(page: ft.Page) -> None:
         )
 
     def _update_profile_calendar_ui() -> None:
-        if calendar_config.use_device_calendar:
-            calendar_summary.value = "Phone calendar connected (reads calendars synced on your phone)."
-            connect_calendar_button.content = "Sync Phone Calendar"
+        if calendar_config.use_device_calendar and calendar_config.email.strip():
+            calendar_summary.value = f"Phone calendar connected (only {calendar_config.email.strip()})."
+            connect_calendar_button.content = "Sync All Phone Calendars"
+            disconnect_calendar_button.visible = True
+        elif calendar_config.use_device_calendar:
+            calendar_summary.value = "Phone calendar connected (all calendars synced on your phone)."
+            connect_calendar_button.content = "Sync All Phone Calendars"
             disconnect_calendar_button.visible = True
         elif calendar_config.is_configured:
             calendar_summary.value = f"Connected via {calendar_config.mode_label}."
             connect_calendar_button.content = "Connect Phone Calendar"
             disconnect_calendar_button.visible = True
         else:
-            calendar_summary.value = "Tap once to allow Warren to read your phone's calendar."
+            calendar_summary.value = "Tap once to import all phone calendars, or filter by a single email below."
             connect_calendar_button.content = "Connect Phone Calendar"
             disconnect_calendar_button.visible = False
 
@@ -1024,20 +1029,30 @@ async def main(page: ft.Page) -> None:
             else:
                 await storage.remove(key)
         calendar_config = new_cfg
+        calendar_email_field.value = new_cfg.email
         _update_profile_calendar_ui()
         rebuild_home()
 
-    async def sync_phone_calendar(_event=None) -> None:
+    async def _sync_phone_calendar_impl(target_email: str = "") -> None:
         nonlocal busy
         if busy:
             return
+        cleaned_email = target_email.strip()
         if device_calendar is None:
-            status.value = "Phone calendar 1-tap connect is available on Android. Use 'Import .ics file or link' on desktop."
+            scope_note = f" for {cleaned_email}" if cleaned_email else ""
+            status.value = (
+                f"Phone calendar 1-tap connect{scope_note} is available on Android. "
+                "Use 'Import .ics file or link' on desktop."
+            )
             reload_calendar(status.value)
             refresh()
             return
         busy = True
-        status.value = "Connecting to your phone calendar…"
+        status.value = (
+            f"Syncing phone calendar for {cleaned_email}…"
+            if cleaned_email
+            else "Connecting to your phone calendar…"
+        )
         refresh()
         try:
             perm = await device_calendar.request_permission()
@@ -1046,12 +1061,23 @@ async def main(page: ft.Page) -> None:
                 status.value = msg
                 reload_calendar(msg)
                 return
-            payload = await device_calendar.read_events(days_back=14, days_ahead=45)
-            events, cal_names = parse_device_calendar_payload(payload)
+            payload = await device_calendar.read_events(
+                days_back=14,
+                days_ahead=45,
+                account_email=cleaned_email or None,
+            )
+            events, cal_names = parse_device_calendar_payload(payload, account_email=cleaned_email)
             await asyncio.to_thread(calendar_store.replace_events, events)
-            await _persist_calendar_config(CalendarConfig(use_device_calendar=True))
-            cal_info = f" across {len(cal_names)} calendar(s)" if cal_names else ""
-            msg = f"Synced {len(events)} events{cal_info}."
+            await _persist_calendar_config(CalendarConfig(use_device_calendar=True, email=cleaned_email))
+            if cleaned_email:
+                msg = (
+                    f"Synced {len(events)} events for {cleaned_email}."
+                    if events
+                    else f"Connected {cleaned_email} — no events found in range on this phone."
+                )
+            else:
+                cal_info = f" across {len(cal_names)} calendar(s)" if cal_names else ""
+                msg = f"Synced {len(events)} events{cal_info}."
             status.value = msg
             reload_calendar(msg)
         except CalendarError as exc:
@@ -1064,9 +1090,20 @@ async def main(page: ft.Page) -> None:
             busy = False
             refresh()
 
+    async def sync_phone_calendar(_event=None) -> None:
+        await _sync_phone_calendar_impl("")
+
+    async def sync_phone_calendar_by_email(_event=None) -> None:
+        target = (calendar_email_field.value or "").strip()
+        if not target or "@" not in target:
+            status.value = "Enter a valid email address (e.g. name@gmail.com) to sync only that account."
+            refresh()
+            return
+        await _sync_phone_calendar_impl(target)
+
     async def sync_active_calendar(event=None) -> None:
         if calendar_config.use_device_calendar or (android and not calendar_config.ics_url):
-            await sync_phone_calendar(event)
+            await _sync_phone_calendar_impl(calendar_config.email)
             return
         if calendar_config.ics_url or calendar_config.access_token:
             try:
@@ -1222,11 +1259,24 @@ async def main(page: ft.Page) -> None:
         visible=gemini_preferences.paid_mode,
     )
     connect_calendar_button = build_pill_button(
-        "Sync Phone Calendar" if calendar_config.use_device_calendar else "Connect Phone Calendar",
+        "Sync All Phone Calendars" if calendar_config.use_device_calendar else "Connect Phone Calendar",
         current_palette,
         icon=ft.Icons.CALENDAR_MONTH,
         variant="primary",
         on_click=sync_phone_calendar,
+    )
+    calendar_email_field = ft.TextField(
+        label="Email address (optional)",
+        hint_text="name@gmail.com",
+        value=calendar_config.email,
+        border_radius=12,
+    )
+    sync_email_calendar_button = build_pill_button(
+        "Sync Only This Email",
+        current_palette,
+        icon=ft.Icons.ALTERNATE_EMAIL,
+        variant="outline",
+        on_click=sync_phone_calendar_by_email,
     )
     disconnect_calendar_button = build_pill_button(
         "Disconnect",
@@ -1314,6 +1364,14 @@ async def main(page: ft.Page) -> None:
                             ft.Text("Calendar", size=15, weight=ft.FontWeight.W_800, color=pal.ink),
                             calendar_summary,
                             ft.Row([connect_calendar_button, disconnect_calendar_button], wrap=True, spacing=8),
+                            ft.Divider(height=1, color=pal.line),
+                            ft.Text(
+                                "Or pull calendar events for one email address only:",
+                                size=12,
+                                color=pal.ink_muted,
+                            ),
+                            calendar_email_field,
+                            ft.Row([sync_email_calendar_button], wrap=True, spacing=8),
                             import_calendar_button,
                         ],
                         spacing=8,
