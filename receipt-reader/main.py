@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import flet as ft
@@ -21,6 +22,8 @@ from calendar_sync import (
 )
 from calendar_view import create_calendar_view
 from chat_view import create_chat_view
+from gemini_models import GeminiModel, list_available_models, model_label
+from gemini_preferences import GeminiPreferences
 
 try:
     from warren_device_calendar import DeviceCalendar
@@ -37,6 +40,9 @@ from read_receipt import (
     save_receipt,
 )
 from warren_chat import ChatStore
+
+
+GEMINI_PREFERENCES_KEY = "gemini_model_preferences"
 
 
 def receipt_total_text(receipt: Receipt) -> str:
@@ -259,6 +265,11 @@ async def main(page: ft.Page) -> None:
         personal_key = ""
         status.value = "Could not read the saved API key."
     try:
+        gemini_preferences = GeminiPreferences.from_storage(await storage.get(GEMINI_PREFERENCES_KEY))
+    except Exception:
+        gemini_preferences = GeminiPreferences()
+        status.value = "Could not read the saved Gemini model settings."
+    try:
         calendar_config = CalendarConfig(
             use_device_calendar=(await storage.get("calendar_use_device") or "") == "1",
             email=(await storage.get("calendar_email") or "").strip(),
@@ -296,6 +307,22 @@ async def main(page: ft.Page) -> None:
         border_radius=12,
         clip_behavior=ft.ClipBehavior.HARD_EDGE,
     )
+    available_models: tuple[GeminiModel, ...] | None = None
+
+    def gemini_api_key() -> str:
+        return personal_key or default_key
+
+    async def get_available_models() -> tuple[GeminiModel, ...]:
+        nonlocal available_models
+        key = gemini_api_key()
+        if not key:
+            return ()
+        if available_models is None:
+            models = await asyncio.to_thread(list_available_models, key)
+            if key != gemini_api_key():
+                raise RuntimeError("The Gemini API key changed while loading models.")
+            available_models = models
+        return available_models
 
     def refresh() -> None:
         views = []
@@ -309,7 +336,7 @@ async def main(page: ft.Page) -> None:
         for control in (
             menu_button, gallery_button, camera_button, key_button, connect_calendar_button,
             disconnect_calendar_button, import_calendar_button, receipts_button,
-            statement_button, statements_button,
+            statement_button, statements_button, paid_mode_switch, receipt_model_button,
         ):
             control.disabled = busy or camera is not None
         for control in (
@@ -319,7 +346,11 @@ async def main(page: ft.Page) -> None:
             control.disabled = busy
         camera_view.can_pop = review_view.can_pop = not busy
         camera_status.visible = bool(camera_status.value)
-        review_key_button.visible = not (personal_key or default_key)
+        review_key_button.visible = not gemini_api_key()
+        paid_mode_switch.value = gemini_preferences.paid_mode
+        receipt_model_button.visible = gemini_preferences.paid_mode
+        receipt_model_label.value = model_label(gemini_preferences.base_model)
+        model_status.visible = bool(model_status.value)
         page.update()
 
     def select_photo(name: str, data: bytes, *, captured: bool = False) -> None:
@@ -334,7 +365,10 @@ async def main(page: ft.Page) -> None:
         preview.src = data if suffix not in {".heic", ".heif"} else ""
         review_preview.content = preview if preview.src else preview_unavailable
         change_photo_button.content = "Retake" if captured else "Choose another"
-        review_status.value = "Gemini may try another model if needed."
+        model = gemini_preferences.receipt_model
+        review_status.value = (
+            f"Using {model_label(model)}." if model else "Gemini may try another free-tier model if needed."
+        )
         result.visible = False
 
     async def choose_photo(event) -> None:
@@ -448,7 +482,7 @@ async def main(page: ft.Page) -> None:
         nonlocal busy
         if busy or selected is None or camera is not None:
             return
-        api_key = personal_key or default_key
+        api_key = gemini_api_key()
         if not api_key:
             review_status.value = "Save your Gemini API key to send photos."
             refresh()
@@ -460,7 +494,9 @@ async def main(page: ft.Page) -> None:
         refresh()
         try:
             name, data = selected
-            receipt = await asyncio.to_thread(read_receipt_image, data, name, api_key=api_key)
+            receipt = await asyncio.to_thread(
+                read_receipt_image, data, name, model=gemini_preferences.receipt_model, api_key=api_key,
+            )
             result.value = receipt.model_dump_json(indent=2)
             result.visible = True
             duplicate = await asyncio.to_thread(find_possible_duplicate, receipt, output_dir=output_dir)
@@ -496,7 +532,7 @@ async def main(page: ft.Page) -> None:
         nonlocal busy
         if busy or camera is not None:
             return
-        api_key = personal_key or default_key
+        api_key = gemini_api_key()
         if not api_key:
             status.value = "Save your Gemini API key in Profile to import a bank statement."
             refresh()
@@ -552,7 +588,7 @@ async def main(page: ft.Page) -> None:
         message = ft.Text("Personal key saved." if personal_key else "")
 
         async def change_key(value: str) -> None:
-            nonlocal personal_key
+            nonlocal personal_key, available_models
             save_key_button.disabled = delete_key_button.disabled = True
             page.update()
             try:
@@ -564,6 +600,8 @@ async def main(page: ft.Page) -> None:
                 message.value = "Could not update the saved key."
             else:
                 personal_key = value
+                available_models = None
+                refresh_chat_model(reset_selection=True)
                 status.value = "API key saved." if value else "Personal key deleted."
                 if selected is not None:
                     review_status.value = status.value
@@ -578,6 +616,7 @@ async def main(page: ft.Page) -> None:
                 await change_key(value)
             else:
                 message.value = "Enter your Gemini API key."
+                page.update()
 
         async def delete_key(event) -> None:
             await change_key("")
@@ -588,6 +627,75 @@ async def main(page: ft.Page) -> None:
             title=ft.Text("Gemini API key"),
             content=ft.Column([key_field, message], tight=True),
             actions=[delete_key_button, save_key_button],
+        ))
+
+    async def save_model_preferences(preferences: GeminiPreferences, message: ft.Text) -> bool:
+        nonlocal busy, gemini_preferences
+        if busy:
+            return False
+        busy = True
+        refresh()
+        try:
+            await storage.set(GEMINI_PREFERENCES_KEY, preferences.to_storage())
+        except Exception:
+            message.value = "Could not save your Gemini model settings."
+            return False
+        else:
+            gemini_preferences = preferences
+            refresh_chat_model(reset_selection=True)
+            return True
+        finally:
+            busy = False
+            refresh()
+
+    async def change_paid_mode(event) -> None:
+        enabled = bool(event.control.value)
+        model_status.value = ""
+        await save_model_preferences(replace(gemini_preferences, paid_mode=enabled), model_status)
+
+    async def select_receipt_model(event) -> None:
+        nonlocal busy
+        if busy or not gemini_preferences.paid_mode:
+            return
+        if not gemini_api_key():
+            model_status.value = "Save your Gemini API key to choose a model."
+            refresh()
+            return
+        busy = True
+        model_status.value = "Loading Gemini models…"
+        refresh()
+        try:
+            models = tuple(model for model in await get_available_models() if model.receipt)
+        except Exception:
+            model_status.value = "Could not load Gemini models. Check your API key and connection."
+            return
+        else:
+            model_status.value = "" if models else "No receipt-compatible Gemini models were listed for this key."
+        finally:
+            busy = False
+            refresh()
+        if not models:
+            return
+
+        selection_status = ft.Text(size=12)
+
+        async def close(event) -> None:
+            if not busy:
+                page.pop_dialog()
+
+        def option(model: GeminiModel) -> ft.ListTile:
+            async def select(event) -> None:
+                if await save_model_preferences(replace(gemini_preferences, base_model=model.id), selection_status):
+                    page.pop_dialog()
+
+            return ft.ListTile(
+                title=ft.Text(model.label), selected=model.id == gemini_preferences.base_model, on_click=select,
+            )
+
+        page.show_dialog(ft.AlertDialog(
+            title=ft.Text("Default Gemini model"),
+            content=ft.Column([*(option(model) for model in models), selection_status], tight=True),
+            actions=[ft.TextButton("Cancel", on_click=close)], scrollable=True, modal=True,
         ))
 
     def _update_profile_calendar_ui() -> None:
@@ -790,6 +898,7 @@ async def main(page: ft.Page) -> None:
             reload_calendar()
             root.content = calendar_view
         elif section == 3:
+            refresh_chat_model()
             root.content = chat_view
         page.appbar.title = chat_header if section == 3 else appbar_title
         page.appbar.actions = chat_actions if section == 3 else []
@@ -798,6 +907,15 @@ async def main(page: ft.Page) -> None:
         refresh()
 
     key_button = ft.OutlinedButton("Gemini API key", on_click=edit_key)
+    paid_mode_switch = ft.Switch(
+        label="Paid mode", value=gemini_preferences.paid_mode, on_change=change_paid_mode,
+    )
+    model_status = ft.Text(size=12, visible=False)
+    receipt_model_label = ft.Text(model_label(gemini_preferences.base_model))
+    receipt_model_button = ft.ListTile(
+        title=ft.Text("Default for receipts and new chats"), subtitle=receipt_model_label,
+        trailing=ft.Icon(ft.Icons.CHEVRON_RIGHT), on_click=select_receipt_model, visible=gemini_preferences.paid_mode,
+    )
     connect_calendar_button = ft.FilledButton(
         "Sync Phone Calendar" if calendar_config.use_device_calendar else "Connect Phone Calendar",
         icon=ft.Icons.CALENDAR_MONTH,
@@ -836,6 +954,13 @@ async def main(page: ft.Page) -> None:
     profile_section = ft.Column([
         ft.Text("AI & API", weight=ft.FontWeight.BOLD),
         key_button,
+        paid_mode_switch,
+        ft.Text(
+            "Use a Free Tier project key for free use. Paid mode unlocks model selection and "
+            "web search in Warren. Gemini billing follows your key's project.", size=12,
+        ),
+        receipt_model_button,
+        model_status,
         ft.Divider(),
         ft.Text("Calendar", weight=ft.FontWeight.BOLD),
         calendar_summary,
@@ -898,8 +1023,11 @@ async def main(page: ft.Page) -> None:
         open_import_calendar_dialog,
         is_android=android,
     )
-    chat_view, chat_header, chat_actions = create_chat_view(
-        page, ChatStore(chats_dir / "history.sqlite3"), lambda: personal_key or default_key,
+    chat_view, chat_header, chat_actions, refresh_chat_model = create_chat_view(
+        page, ChatStore(chats_dir / "history.sqlite3"), gemini_api_key,
+        get_paid_mode=lambda: gemini_preferences.paid_mode,
+        get_default_model=lambda: gemini_preferences.base_model,
+        get_available_models=get_available_models,
     )
     root = ft.SafeArea(expand=True, content=document_view)
     page.add(root)

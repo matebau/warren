@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from google import genai
 from google.genai import errors, types
 
+from gemini_models import FREE_CHAT_MODEL
 from read_receipt import REQUEST_ERRORS, REQUEST_TIMEOUT_MS
 
 
@@ -31,7 +32,6 @@ STARTER_PROMPTS = (
         "Check whether entry is free and show the date, venue, and any registration requirements.",
     ),
 )
-CHAT_MODEL = "gemini-3.5-flash-lite"
 SEARCH_HISTORY_SECONDS = 730 * 24 * 60 * 60
 
 
@@ -192,6 +192,7 @@ def ask_gemini(
     api_key: str,
     search: bool,
     location: str | None,
+    model: str = FREE_CHAT_MODEL,
 ) -> ChatReply:
     instruction = (
         "You are Warren's shopping and local events assistant. Reply concisely in the user's language. "
@@ -227,14 +228,16 @@ def ask_gemini(
     )
     try:
         with genai.Client(api_key=api_key, vertexai=False, http_options=http_options) as client:
-            response = client.models.generate_content(model=CHAT_MODEL, contents=contents, config=config)
+            response = client.models.generate_content(model=model, contents=contents, config=config)
     except errors.APIError as exc:
         if exc.code in (401, 403):
             message = "Gemini denied access. Check your API key and project settings in Profile."
+        elif exc.code == 404:
+            message = "This model is unavailable for your Gemini project. Choose another model."
         elif search and exc.code == 429:
-            message = "Web search quota is unavailable. Check your Gemini project's billing and quota."
+            message = "Web search quota is unavailable. Check your Gemini project's billing and quota, or try another model."
         elif exc.code == 429:
-            message = "Gemini's quota was reached. Try again later."
+            message = "Gemini quota is unavailable for this model. Check your project's billing and quota, or try another model."
         elif exc.code >= 500 or exc.code == 408:
             message = "Gemini is temporarily unavailable. Try again shortly."
         else:
