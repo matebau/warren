@@ -39,7 +39,7 @@ class TestSearchRequest(unittest.TestCase):
         self.assertEqual(generate.call_args.kwargs["model"], DEFAULT_CHAT_MODEL)
         self.assertIsNotNone(generate.call_args.kwargs["config"].tools[0].google_search)
 
-    def test_grounded_links_are_preserved_and_previous_search_is_excluded(self):
+    def test_grounded_links_and_previous_search_turns_are_preserved(self):
         history = [
             ChatMessage(1, "user", "Find events"),
             ChatMessage(2, "model", "An old grounded answer", grounded=True),
@@ -60,8 +60,29 @@ class TestSearchRequest(unittest.TestCase):
         self.assertEqual([link.title for link in reply.suggestions], ["Apples"])
         request = generate.call_args.kwargs
         self.assertEqual([content.parts[0].text for content in request["contents"]],
-                         ["I like apples.", "Got it.", "Find current apple deals"])
+                         ["Find events", "An old grounded answer", "I like apples.", "Got it.", "Find current apple deals"])
         self.assertIn("could not be verified", request["config"].system_instruction)
+
+
+    def test_personal_sharing_does_not_use_search_or_replay_private_turns_when_off(self):
+        with TemporaryDirectory() as folder, patch("warren_chat.genai.Client") as factory:
+            store = ChatStore(Path(folder) / "chat.sqlite3")
+            chat_id, _, _ = store.save_turn(None, "Private question", ChatReply("Private reply"), personal=True)
+            store.save_turn(chat_id, "Public question", ChatReply("Public reply"))
+            history = store.messages(chat_id)
+            self.assertEqual([msg.personal for msg in history], [True, True, False, False])
+            generate = factory.return_value.__enter__.return_value.models.generate_content
+            generate.return_value = SimpleNamespace(text="Reply", candidates=[])
+            ask_gemini("Public follow-up", history, api_key="test-key", location=None)
+            request = generate.call_args.kwargs
+            self.assertEqual([item.parts[0].text for item in request["contents"]],
+                             ["Public question", "Public reply", "Public follow-up"])
+            self.assertTrue(request["config"].tools)
+            ask_gemini("Private follow-up", history, api_key="test-key", location=None,
+                       personal_context="Fictional analytics")
+            request = generate.call_args.kwargs
+            self.assertIn("Private reply", [item.parts[0].text for item in request["contents"]])
+            self.assertFalse(request["config"].tools)
 
 
 class TestSearchView(unittest.TestCase):
@@ -84,7 +105,7 @@ class TestSearchView(unittest.TestCase):
             composer.value = "Find apples near me"
             await send_button.on_click(None)
             location_dialog = page.show_dialog.call_args.args[0]
-            skip = location_dialog.content.controls[-1]
+            skip = location_dialog.content.content.controls[-1]
             self.assertEqual(skip.content, "Send without location")
             await skip.on_click(None)
             self.assertEqual(composer.value, "")

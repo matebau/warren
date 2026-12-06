@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-from datetime import datetime
+import sqlite3
+from datetime import date, datetime
 from pathlib import Path
 
 import flet as ft
@@ -71,6 +72,8 @@ from finance_host_view import FinanceHostController
 from gemini_models import DEFAULT_CHAT_MODEL, GeminiModel, list_available_models, model_label
 from health_host_view import HealthHostController
 from home_view import HomeSnapshot, create_home_view
+from llm_analytics.analytics_engine import build_analytics_snapshot
+from llm_analytics.readers import HealthDay, project_health_days
 from receipt_imports import ReceiptImports, ReceiptScan
 from receipt_view import receipt_card, receipt_details_dialog, receipt_total_text, saved_receipts_dialog
 from theme import (
@@ -249,6 +252,8 @@ async def main(page: ft.Page) -> None:
 
     active_section = 0  # 0=Home, 1=Import, 2=Finance, 3=Calendar, 4=Health, 5=Warren Chat, 6=Profile
     selected: tuple[str, bytes] | None = None
+    home_health_days: dict[date, HealthDay] = {}
+    health_revision = 0
     pending_photo: tuple[str, bytes] | None = None
     photo_picker_active = False
     captured_photo = False
@@ -338,6 +343,8 @@ async def main(page: ft.Page) -> None:
             page.appbar.actions = [theme_quick_button]
         status.value = ""
         refresh()
+        if section_index == 0 and android:
+            page.run_task(refresh_home_health)
 
     async def _go_home() -> None:
         await navigate_to(0)
@@ -359,6 +366,22 @@ async def main(page: ft.Page) -> None:
         page, storage_root, file_picker, get_palette, is_android=android, on_open_import=_go_import,
         on_open_statements=open_saved_revolut, statement_store=statement_store,
     )
+
+    async def get_health_days() -> dict[date, HealthDay]:
+        try:
+            return project_health_days(await health_host.analytics_history())
+        except (RuntimeError, ValueError, OSError, sqlite3.Error):
+            return {}
+
+    async def refresh_home_health() -> None:
+        nonlocal home_health_days, health_revision
+        health_revision += 1
+        revision = health_revision
+        latest = await get_health_days()
+        if revision == health_revision and active_section == 0:
+            home_health_days = latest
+            rebuild_home()
+            page.update()
 
     def build_home_snapshot() -> HomeSnapshot:
         try:
@@ -388,6 +411,43 @@ async def main(page: ft.Page) -> None:
             best_window = "Open day" if not today_events else "Fully booked"
         h_stat, h_sub = health_host.summary_text()
         f_stat, f_sub = finance_host.summary_text()
+        spend_7d_text = ""
+        spend_subtext = ""
+        pattern_highlight = ""
+        try:
+            analytics = build_analytics_snapshot(
+                storage_root, as_of=today, persist_cache=False, health_by_day=home_health_days,
+            )
+            if analytics.spend_7d:
+                cur = analytics.primary_currency if analytics.primary_currency in analytics.spend_7d else next(iter(analytics.spend_7d))
+                amt = analytics.spend_7d[cur]
+                spend_7d_text = f"{round(amt):,} HUF" if cur == "HUF" else f"{amt:,.2f} {cur}"
+                if analytics.top_merchants_30d:
+                    spend_subtext = f"Top: {analytics.top_merchants_30d[0][0]}"
+            if analytics.total_purchases > 0:
+                f_stat = f"{analytics.total_purchases} tx"
+                f_sub = f"{analytics.finance_days_covered}d Revolut"
+            latest_health = next(
+                (r for r in reversed(analytics.daily_patterns) if r.steps is not None or r.sleep_hours is not None),
+                None,
+            )
+            if latest_health is not None:
+                if latest_health.sleep_hours is not None:
+                    h_stat = f"{latest_health.sleep_hours:.1f}h sleep"
+                elif latest_health.steps is not None:
+                    h_stat = f"{latest_health.steps:,} steps"
+                if latest_health.steps is not None and latest_health.sleep_hours is not None:
+                    h_sub = f"{latest_health.steps:,} steps"
+                else:
+                    h_sub = latest_health.day.strftime("%b %d")
+            sufficient_corr = next((c for c in analytics.correlations if c.sufficient), None)
+            if sufficient_corr is not None:
+                pattern_highlight = sufficient_corr.summary
+            elif spend_7d_text:
+                sched = f" · Free {best_window}" if all_events else ""
+                pattern_highlight = f"Last 7d spend: {spend_7d_text}{sched}"
+        except Exception:
+            pass
         return HomeSnapshot(
             receipt_count=receipt_count,
             statement_count=statement_count,
@@ -400,6 +460,9 @@ async def main(page: ft.Page) -> None:
             finance_subtext=f_sub,
             ai_ready=bool(gemini_api_key()),
             ai_model_label=model_label(DEFAULT_CHAT_MODEL),
+            spend_7d_text=spend_7d_text,
+            spend_subtext=spend_subtext,
+            pattern_highlight=pattern_highlight,
         )
 
     def refresh() -> None:
@@ -974,9 +1037,12 @@ async def main(page: ft.Page) -> None:
         await navigate_to(idx)
 
     async def on_lifecycle_change(event: ft.AppLifecycleStateChangeEvent) -> None:
+        nonlocal home_health_days, health_revision
         state_val = event.state
         if state_val == ft.AppLifecycleState.RESUME:
             await health_host.on_resume()
+            if active_section == 0 and android:
+                await refresh_home_health()
             if active_section == 2:
                 await finance_host.on_resume()
         elif state_val in {
@@ -984,6 +1050,8 @@ async def main(page: ft.Page) -> None:
             ft.AppLifecycleState.INACTIVE,
             ft.AppLifecycleState.DETACH,
         }:
+            home_health_days = {}
+            health_revision += 1
             health_host.on_pause()
             if state_val == ft.AppLifecycleState.DETACH:
                 finance_host.close_view()
@@ -1164,7 +1232,6 @@ async def main(page: ft.Page) -> None:
                                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                             ),
                             dark_mode_switch,
-                            ft.Text("Switch between crisp paper Light mode and deep navy Dark mode.", size=12, color=pal.ink_muted),
                         ],
                         spacing=6,
                         tight=True,
@@ -1189,11 +1256,6 @@ async def main(page: ft.Page) -> None:
                             calendar_summary,
                             ft.Row([connect_calendar_button, disconnect_calendar_button], wrap=True, spacing=8),
                             ft.Divider(height=1, color=pal.line),
-                            ft.Text(
-                                "Or pull calendar events for one email address only:",
-                                size=12,
-                                color=pal.ink_muted,
-                            ),
                             calendar_email_field,
                             ft.Row([sync_email_calendar_button], wrap=True, spacing=8),
                             import_calendar_button,
@@ -1343,9 +1405,13 @@ async def main(page: ft.Page) -> None:
         gemini_api_key,
         get_available_models=get_available_models,
         get_palette=get_palette,
+        storage_root=storage_root,
+        get_health_days=get_health_days,
     )
     root = ft.SafeArea(expand=True, content=home_view)
     page.add(root)
+    if android:
+        page.run_task(refresh_home_health)
 
 
 if __name__ == "__main__":

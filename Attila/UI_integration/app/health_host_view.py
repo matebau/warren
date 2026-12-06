@@ -136,6 +136,12 @@ class HealthHostController:
             )
         ]
 
+    async def analytics_history(self):
+        """Return the same permission-checked projection used by the Health screen."""
+        if self._history is not None:
+            return await self._history.get_history()
+        return None
+
     async def open_view(self) -> None:
         self.apply_theme()
         if not self.is_native_ready or create_health_view is None:

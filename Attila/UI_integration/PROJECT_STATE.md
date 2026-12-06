@@ -23,6 +23,12 @@ The `codex/android-final-integration` branch combines the Finance dashboard and 
 
 See the [integration change log](../../docs/changes/2026-12-06-a-final-android-integration.md) for branch tips, build details and verification.
 
+## Warren Integrated with LLM Data v2
+
+The integrated APK includes LLM Data v2's on-device Home analytics, Chat prompt shortcuts, reply indicator and follow-up history. My Data starts off. Sharing requires explicit approval in Chat, uses the currently authorized Health view, and keeps Google Search off for personal turns.
+
+See the [LLM Data v2 integration change log](../../docs/changes/2026-12-06-a-warren-integrated-llm-v2.md) for branch provenance and phone verification.
+
 ## Sprint Progress Board
 
 | Sprint | Scope | Status | Lead Agent(s) | Verification |

@@ -19,6 +19,7 @@ except ImportError:
     types = None  # type: ignore[assignment]
 
 from gemini_models import DEFAULT_CHAT_MODEL
+from llm_analytics.chat_bridge import build_augmented_instruction
 try:
     from read_receipt import REQUEST_ERRORS, REQUEST_TIMEOUT_MS
 except ImportError:
@@ -40,6 +41,11 @@ STARTER_PROMPTS = (
         "Find public events near me this weekend that explicitly offer free food. "
         "Check whether entry is free and show the date, venue, and any registration requirements.",
     ),
+    (
+        "Analyze me",
+        "Analyze my habits over the [time period]. Give me 3 brief insights based on my spending, "
+        "schedule, and health data, then ask if I would like to discuss any of them further.",
+    ),
 )
 SEARCH_HISTORY_SECONDS = 730 * 24 * 60 * 60
 
@@ -50,6 +56,7 @@ class ChatMessage:
     role: str
     text: str
     grounded: bool = False
+    personal: bool = False
 
 
 @dataclass(frozen=True)
@@ -83,6 +90,7 @@ class ChatStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("PRAGMA foreign_keys = ON")
+            db.execute("BEGIN IMMEDIATE")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS chats (
                     id INTEGER PRIMARY KEY,
@@ -96,9 +104,12 @@ class ChatStore:
                     role TEXT NOT NULL CHECK (role IN ('user', 'model')),
                     text TEXT NOT NULL,
                     grounded INTEGER NOT NULL DEFAULT 0,
+                    personal INTEGER NOT NULL DEFAULT 0,
                     created_at INTEGER NOT NULL
                 )
             """)
+            if "personal" not in {row[1] for row in db.execute("PRAGMA table_info(messages)")}:
+                db.execute("ALTER TABLE messages ADD COLUMN personal INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE INDEX IF NOT EXISTS messages_by_chat ON messages(chat_id, id)")
             # Search-grounded text is retained for viewing chat history only.
             db.execute(
@@ -118,23 +129,26 @@ class ChatStore:
     def messages(self, chat_id: int) -> list[ChatMessage]:
         with self._database() as db:
             rows = db.execute(
-                "SELECT id, role, text, grounded FROM messages WHERE chat_id = ? ORDER BY id",
+                "SELECT id, role, text, grounded, personal FROM messages WHERE chat_id = ? ORDER BY id",
                 (chat_id,),
             ).fetchall()
-        return [ChatMessage(mid, role, text, bool(grounded)) for mid, role, text, grounded in rows]
+        return [ChatMessage(mid, role, text, bool(grounded), bool(personal))
+                for mid, role, text, grounded, personal in rows]
 
     def save_turn(
-        self, chat_id: int | None, prompt: str, reply: ChatReply
+        self, chat_id: int | None, prompt: str, reply: ChatReply, *, personal: bool = False
     ) -> tuple[int, ChatMessage, ChatMessage]:
         created_at = int(time.time())
         grounded = bool(reply.sources or reply.suggestions)
         with self._database() as db:
             if chat_id is None:
                 chat_id = db.execute("INSERT INTO chats(title) VALUES (?)", (chat_title(prompt),)).lastrowid
-            insert = "INSERT INTO messages(chat_id, role, text, grounded, created_at) VALUES (?, ?, ?, ?, ?)"
-            user_id = db.execute(insert, (chat_id, "user", prompt, False, created_at)).lastrowid
-            reply_id = db.execute(insert, (chat_id, "model", reply.text, grounded, created_at)).lastrowid
-        return chat_id, ChatMessage(user_id, "user", prompt), ChatMessage(reply_id, "model", reply.text, grounded)
+            insert = "INSERT INTO messages(chat_id, role, text, grounded, personal, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+            user_id = db.execute(insert, (chat_id, "user", prompt, False, personal, created_at)).lastrowid
+            reply_id = db.execute(insert, (chat_id, "model", reply.text, grounded, personal, created_at)).lastrowid
+        return chat_id, ChatMessage(user_id, "user", prompt, personal=personal), ChatMessage(
+            reply_id, "model", reply.text, grounded, personal,
+        )
 
 
 def _web_url(url: str) -> bool:
@@ -198,6 +212,7 @@ def ask_gemini(
     api_key: str,
     location: str | None,
     model: str = DEFAULT_CHAT_MODEL,
+    personal_context: str = "",
 ) -> ChatReply:
     instruction = (
         "You are Warren's shopping and local events assistant. Reply concisely in the user's language. "
@@ -210,20 +225,34 @@ def ask_gemini(
     )
     if location:
         instruction += f" The user supplied this location for the search: {location}."
+    personal = bool(personal_context.strip())
+    if personal:
+        instruction = build_augmented_instruction(
+            "Answer the latest request using the data supplied for this conversation. "
+            "If the data is missing, say so.",
+            personal_context,
+        )
+    else:
+        history = [message for message in history if not message.personal]
     contents: list[types.Content] = []
     recent = history[-24:]
-    for user_message, reply in zip(recent, recent[1:]):
-        # Skip the full exchange when the answer is grounded or has expired from history.
-        if user_message.role == "user" and reply.role == "model" and not reply.grounded:
+    idx = 0
+    while idx + 1 < len(recent):
+        user_message, reply = recent[idx], recent[idx + 1]
+        if user_message.role == "user" and reply.role == "model":
+            # Keep full exchanges (including grounded replies) so follow-ups remember prior insights.
             contents.extend([
                 types.Content(role="user", parts=[types.Part.from_text(text=user_message.text)]),
                 types.Content(role="model", parts=[types.Part.from_text(text=reply.text)]),
             ])
+            idx += 2
+        else:
+            idx += 1
     contents.append(types.Content(role="user", parts=[types.Part.from_text(text=prompt)]))
 
     config = types.GenerateContentConfig(
         system_instruction=instruction,
-        tools=[types.Tool(google_search=types.GoogleSearch())],
+        tools=[] if personal else [types.Tool(google_search=types.GoogleSearch())],
         automatic_continuation=False,
     )
     http_options = types.HttpOptions(

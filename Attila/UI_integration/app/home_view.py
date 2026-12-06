@@ -32,6 +32,9 @@ class HomeSnapshot:
     finance_subtext: str
     ai_ready: bool
     ai_model_label: str
+    spend_7d_text: str = ""
+    spend_subtext: str = ""
+    pattern_highlight: str = ""
 
 
 def create_home_view(
@@ -58,7 +61,9 @@ def create_home_view(
         snap = get_snapshot()
         today_label = datetime.now(local_tz()).strftime("%A, %b %d")
 
-        if snap.today_events_count > 0:
+        if snap.pattern_highlight:
+            pattern_line = snap.pattern_highlight
+        elif snap.today_events_count > 0:
             pattern_line = (
                 f"{snap.today_events_count} event{'s' if snap.today_events_count != 1 else ''} today · "
                 f"Best free window: {snap.best_free_window}"
@@ -67,7 +72,7 @@ def create_home_view(
             pattern_line = f"Clear schedule today · {snap.total_calendar_events} synced events on device."
         else:
             pattern_line = (
-                "Connect your phone calendar, Health Connect, or scan a receipt to start reading your daily pattern."
+                "Connect your phone calendar, Health Connect, or import receipts/Revolut CSV to read your daily pattern."
             )
 
         hero = build_hero_card(
@@ -107,17 +112,24 @@ def create_home_view(
             pal,
         )
 
-        # 2x2 compact KPI grid (only short label + value + 1-line subtext per mobile rules)
-        docs_val = f"{snap.receipt_count} rec · {snap.statement_count} pdf"
+        # 2x2 compact KPI grid (real analytics when available, zero stale PDF wording)
+        if snap.spend_7d_text:
+            spend_label = "7-Day Spend"
+            spend_val = snap.spend_7d_text
+            spend_sub = snap.spend_subtext or f"{snap.receipt_count} rec · {snap.statement_count} csv"
+        else:
+            spend_label = "Imports"
+            spend_val = f"{snap.receipt_count} rec · {snap.statement_count} csv"
+            spend_sub = "Receipts & Revolut"
         cal_val = f"{snap.today_events_count} today" if snap.total_calendar_events else "Not synced"
         cal_sub = snap.best_free_window if snap.total_calendar_events else "Tap to connect"
 
         kpi_row_1 = ft.Row(
             [
                 build_kpi_tile(
-                    "Documents",
-                    docs_val,
-                    "Receipts & PDFs",
+                    spend_label,
+                    spend_val,
+                    spend_sub,
                     pal,
                     accent=pal.intaglio,
                     on_click=_nav_handler(1),

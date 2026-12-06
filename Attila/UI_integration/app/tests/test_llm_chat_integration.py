@@ -1,0 +1,249 @@
+"""Offline tests for LLM analytics integration and upgraded Warren Chat UI."""
+
+from __future__ import annotations
+
+import sqlite3
+import sys
+import tempfile
+import unittest
+from datetime import date
+from contextlib import closing
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import flet as ft
+
+APP_ROOT = Path(__file__).resolve().parent.parent
+if str(APP_ROOT) not in sys.path:
+    sys.path.insert(0, str(APP_ROOT))
+
+from chat_view import create_chat_view
+from llm_analytics.chat_bridge import build_augmented_instruction, build_personal_context_for_prompt
+from theme import DARK_PALETTE, LIGHT_PALETTE
+from warren_chat import STARTER_PROMPTS, ChatStore
+
+
+def _run_coro(coro):
+    try:
+        coro.send(None)
+    except StopIteration as done:
+        return done.value
+    raise AssertionError("Coroutine unexpectedly suspended")
+
+
+def _collect_texts_and_check_layout(ctrl: ft.Control, test_case: unittest.TestCase, in_scroll: bool = False) -> list[str]:
+    texts: list[str] = []
+    test_case.assertIsNot(getattr(ctrl, "expand", None), False, f"expand=False on {ctrl!r}")
+    if isinstance(ctrl, ft.Text) and isinstance(ctrl.value, str):
+        texts.append(ctrl.value)
+    if isinstance(getattr(ctrl, "content", None), str):
+        texts.append(ctrl.content)
+    if isinstance(ctrl, ft.Column):
+        now_scroll = in_scroll or (ctrl.scroll is not None)
+        for child in ctrl.controls or []:
+            if now_scroll:
+                test_case.assertFalse(bool(getattr(child, "expand", None)))
+            texts.extend(_collect_texts_and_check_layout(child, test_case, now_scroll))
+    elif isinstance(ctrl, (ft.Row, ft.ListView)):
+        for child in ctrl.controls or []:
+            texts.extend(_collect_texts_and_check_layout(child, test_case, in_scroll))
+    elif isinstance(getattr(ctrl, "content", None), ft.Control):
+        texts.extend(_collect_texts_and_check_layout(ctrl.content, test_case, in_scroll))
+    return texts
+
+
+class TestLlmChatIntegration(unittest.TestCase):
+    def test_starter_prompts_include_analyze_me_fourth_option(self) -> None:
+        labels = [label for label, _ in STARTER_PROMPTS]
+        self.assertEqual(len(labels), 4)
+        self.assertIn("Analyze me", labels)
+        analyze_prompt = dict(STARTER_PROMPTS)["Analyze me"]
+        self.assertIn("[time period]", analyze_prompt)
+        self.assertIn("3 brief insights", analyze_prompt)
+
+    def test_simplified_location_dialog_and_quick_prompt_tray_in_light_and_dark(self) -> None:
+        for pal in (LIGHT_PALETTE, DARK_PALETTE):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                page = MagicMock(spec=ft.Page)
+                page.platform = ft.PagePlatform.ANDROID
+                store = ChatStore(root / "chats" / "history.sqlite3")
+                view, header, _actions, refresh_fn = create_chat_view(
+                    page,
+                    store,
+                    lambda: "demo-key",
+                    get_palette=lambda p=pal: p,
+                    storage_root=root,
+                )
+                refresh_fn()
+                _collect_texts_and_check_layout(view, self)
+                _collect_texts_and_check_layout(header, self)
+
+                # Toolbar row is view.controls[3]: [location_button, data_pill_slot, shortcuts]
+                toolbar = view.controls[3]
+                location_btn, data_pill_slot, shortcuts_btn = toolbar.controls
+                composer = view.controls[4].controls[0]
+
+                # 1) Open simplified location dialog
+                _run_coro(location_btn.on_click(None))
+                dlg = page.show_dialog.call_args.args[0]
+                dlg_texts = _collect_texts_and_check_layout(dlg.content, self)
+                action_labels = [getattr(a, "content", "") for a in dlg.actions]
+                self.assertIn("Use device location", dlg_texts)
+                self.assertIn("Set", action_labels)
+                self.assertNotIn("Use city", action_labels)
+
+                # 2) Toggle Quick Prompts tray above composer
+                quick_tray_slot = view.controls[2]
+                self.assertFalse(quick_tray_slot.visible)
+                _run_coro(shortcuts_btn.on_click(None))
+                self.assertTrue(quick_tray_slot.visible)
+                tray_texts = _collect_texts_and_check_layout(quick_tray_slot, self)
+                self.assertIn("QUICK PROMPTS", tray_texts)
+                self.assertIn("Analyze me", tray_texts)
+
+                # 3) Tap 'Analyze me' -> period chips appear -> tap 'Last 30 days'
+                tray_col = quick_tray_slot.content.content
+                prompt_row = tray_col.controls[1]
+                analyze_btn = next(b for b in prompt_row.controls if getattr(b, "content", "") == "Analyze me")
+                _run_coro(analyze_btn.on_click(None))
+                expanded_texts = _collect_texts_and_check_layout(quick_tray_slot, self)
+                self.assertIn("Last 7 days", expanded_texts)
+                self.assertIn("Last 30 days", expanded_texts)
+                self.assertIn("Custom period", expanded_texts)
+
+                period_row = quick_tray_slot.content.content.controls[-1]
+                last_30_btn = next(b for b in period_row.controls if getattr(b, "content", "") == "Last 30 days")
+                _run_coro(last_30_btn.on_click(None))
+                self.assertFalse(quick_tray_slot.visible)
+                self.assertIn("last 30 days", composer.value)
+                self.assertIn("3 brief insights", composer.value)
+
+                # The Analyze me shortcut prepares a message, with sharing still off.
+                self.assertEqual(data_pill_slot.content.content.value, "My Data: OFF")
+                _run_coro(data_pill_slot.content.on_click(None))
+                consent = page.show_dialog.call_args.args[0]
+                self.assertIn("Gemini", consent.content.value)
+                self.assertEqual(data_pill_slot.content.content.value, "My Data: OFF")
+                consent.actions[-1].on_click(None)
+                self.assertEqual(data_pill_slot.content.content.value, "My Data: ON")
+                _run_coro(data_pill_slot.content.on_click(None))
+                self.assertEqual(data_pill_slot.content.content.value, "My Data: OFF")
+
+    def test_personal_context_builder_reads_real_sqlite_stores(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fin_db = root / "finance-statements" / "revolut-statement-personal-v1.sqlite3"
+            fin_db.parent.mkdir(parents=True, exist_ok=True)
+            with closing(sqlite3.connect(fin_db)) as db, db:
+                db.execute(
+                    "CREATE TABLE statement_observation (started_local TEXT, description TEXT, amount_minor INTEGER, fee_minor INTEGER, currency TEXT, classification TEXT, direction TEXT, status TEXT)"
+                )
+                db.execute("INSERT INTO statement_observation VALUES ('2026-12-04 10:00:00', 'Lidl', -450000, 0, 'HUF', 'card_purchase', 'out', 'completed')")
+
+            ctx = build_personal_context_for_prompt(root, "How much did I spend at Lidl?", as_of=date(2026, 12, 6), include_personal_data=True)
+            self.assertIn("[WARREN LOCAL ANALYTICS", ctx)
+            self.assertIn("Lidl", ctx)
+            merged = build_augmented_instruction("BASE", ctx)
+            self.assertIn("BASE", merged)
+            self.assertIn("Lidl", merged)
+
+    def test_health_projection_uses_live_grants_and_excludes_stale_values(self) -> None:
+        from types import SimpleNamespace
+        from llm_analytics.readers import project_health_days
+        from warren_health_connect.contract import Metric
+
+        day = date(2026, 12, 4)
+        readings = (
+            SimpleNamespace(metric=Metric.STEPS, date=day, value=42, status="ok"),
+            SimpleNamespace(metric=Metric.SLEEP, date=day, value=8000, status="ok"),
+            SimpleNamespace(metric=Metric.EXERCISE, date=day, value=100, status="stale"),
+        )
+        access = SimpleNamespace(status="ok", metrics={
+            Metric.STEPS: "ready", Metric.SLEEP: "denied", Metric.EXERCISE: "ready",
+        })
+        history = SimpleNamespace(access=access, days=readings, sleep_features=())
+        observed = project_health_days(history)[day]
+        self.assertEqual(observed.steps, 42)
+        self.assertIsNone(observed.sleep_hours)
+        self.assertIsNone(observed.exercise_minutes)
+        access.status = "error"
+        self.assertEqual(project_health_days(history), {})
+
+    def test_grounded_history_turns_are_preserved_for_followups(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import warren_chat
+
+        captured_contents = []
+
+        class _FakeModels:
+            def generate_content(self, *, model, contents, config):
+                captured_contents.extend(contents)
+                return SimpleNamespace(text="Follow-up answer", candidates=[])
+
+        class _FakeClient:
+            def __init__(self, **_kw):
+                self.models = _FakeModels()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_a):
+                return False
+
+        fake_types = SimpleNamespace(
+            Content=lambda **kw: kw,
+            Part=SimpleNamespace(from_text=lambda text: {"text": text}),
+            GenerateContentConfig=lambda **kw: kw,
+            Tool=lambda **kw: kw,
+            GoogleSearch=lambda: {"search": True},
+            HttpOptions=lambda **kw: kw,
+            HttpRetryOptions=lambda **kw: kw,
+        )
+        fake_genai = SimpleNamespace(Client=_FakeClient)
+        history = [
+            warren_chat.ChatMessage(1, "user", "Analyze my habits over the last 30 days."),
+            warren_chat.ChatMessage(2, "model", "1. Insight A. 2. Insight B. 3. Insight C.", grounded=True),
+        ]
+        with patch.object(warren_chat, "genai", fake_genai), patch.object(warren_chat, "types", fake_types):
+            reply = warren_chat.ask_gemini("Tell me more about #2", history, api_key="k", location=None)
+        self.assertEqual(reply.text, "Follow-up answer")
+        # Prior grounded exchange (2 entries) + new user turn (1 entry) == 3
+        self.assertEqual(len(captured_contents), 3)
+        self.assertEqual(captured_contents[1]["parts"][0]["text"], "1. Insight A. 2. Insight B. 3. Insight C.")
+
+    def test_home_view_renders_real_7d_spend_and_no_pdf_label(self) -> None:
+        from home_view import HomeSnapshot, create_home_view
+
+        async def _noop(_idx: int) -> None:
+            return None
+
+        for pal in (LIGHT_PALETTE, DARK_PALETTE):
+            snap = HomeSnapshot(
+                receipt_count=2,
+                statement_count=1,
+                today_events_count=1,
+                total_calendar_events=10,
+                best_free_window="16:00–20:00",
+                health_status="7.2h sleep",
+                health_subtext="8,420 steps",
+                finance_status="214 tx",
+                finance_subtext="89d Revolut",
+                ai_ready=True,
+                ai_model_label="Gemini 4 Neon",
+                spend_7d_text="64,250 HUF",
+                spend_subtext="Top: Lidl",
+                pattern_highlight="Last 7d spend: 64,250 HUF · Free 16:00–20:00",
+            )
+            home_ctrl, rebuild = create_home_view(lambda p=pal: p, lambda: snap, _noop, is_android=True)
+            rebuild()
+            texts = _collect_texts_and_check_layout(home_ctrl, self)
+            self.assertIn("64,250 HUF", texts)
+            self.assertIn("Top: Lidl", texts)
+            self.assertIn("Last 7d spend: 64,250 HUF · Free 16:00–20:00", texts)
+            self.assertFalse(any("pdf" in t.lower() for t in texts))
+
+
+if __name__ == "__main__":
+    unittest.main()
