@@ -501,7 +501,7 @@ async def main(page: ft.Page) -> None:
 
     finance_host = FinanceHostController(
         page, storage_root, file_picker, get_palette, is_android=android, on_open_import=_go_import,
-        on_open_statements=open_saved_revolut,
+        on_open_statements=open_saved_revolut, statement_store=statement_store,
     )
 
     def build_home_snapshot() -> HomeSnapshot:
@@ -821,7 +821,9 @@ async def main(page: ft.Page) -> None:
             refresh()
 
         try:
-            await import_revolut_statement(page, file_picker, statement_store, report)
+            imported = await import_revolut_statement(page, file_picker, statement_store, report)
+            if imported is not None:
+                finance_host.statement_imported()
         finally:
             busy = False
             rebuild_home()
@@ -1161,13 +1163,19 @@ async def main(page: ft.Page) -> None:
         state_val = event.state
         if state_val == ft.AppLifecycleState.RESUME:
             await health_host.on_resume()
-            await finance_host.on_resume()
+            if active_section == 2:
+                await finance_host.on_resume()
         elif state_val in {
             ft.AppLifecycleState.PAUSE,
             ft.AppLifecycleState.INACTIVE,
             ft.AppLifecycleState.DETACH,
         }:
             health_host.on_pause()
+            if state_val == ft.AppLifecycleState.DETACH:
+                finance_host.close_view()
+            else:
+                finance_host.on_pause()
+        elif state_val == ft.AppLifecycleState.HIDE:
             finance_host.on_pause()
 
     page.on_app_lifecycle_state_change = on_lifecycle_change

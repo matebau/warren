@@ -16,6 +16,7 @@ from .reconcile import reconcile
 
 
 DEMO_SCOPE = Scope("synthetic", "demo")
+REVOLUT_SCOPE = Scope("personal", "revolut")
 PAGE_SIZE = 100
 MAX_SOURCE_ROWS = 5_000
 _PAGE_STATUSES = {"denied", "unavailable", "error"}
@@ -70,7 +71,7 @@ class FinancialLedger:
         self, scope: Scope, *, start_date: date, end_date: date, timezone: str,
         permissions: SourcePermissions, known_by: datetime | None = None, currency: str | None = None,
     ) -> LedgerView:
-        if scope != DEMO_SCOPE:
+        if scope not in (DEMO_SCOPE, REVOLUT_SCOPE):
             raise ValueError("unsupported_ledger_scope")
         if not isinstance(permissions, SourcePermissions):
             raise ValueError("invalid_source_permissions")
@@ -90,8 +91,8 @@ class FinancialLedger:
         lower = date.fromordinal(max(date.min.toordinal(), start_date.toordinal() - 1))
         upper = date.fromordinal(min(date.max.toordinal(), end_date.toordinal() + 1))
         statements, notifications = await asyncio.gather(
-            self._read_statements(permissions.statement is True, timezone, lower, upper, known_by),
-            self._read_notifications(permissions.synthetic_notifications is True, live_until, known_by),
+            self._read_statements(scope, permissions.statement is True, timezone, lower, upper, known_by),
+            self._read_notifications(scope == DEMO_SCOPE and permissions.synthetic_notifications is True, live_until, known_by),
         )
         live = tuple(
             NotificationEvidence("fixture", scope if self._map_demo_notifications else None, row, self._map_demo_notifications)
@@ -100,7 +101,7 @@ class FinancialLedger:
         )
         result = await asyncio.to_thread(reconcile, statements.rows, live, zone=zone, scope=scope)
         statement_check, live_check = await asyncio.gather(
-            self._validate_statements(statements),
+            self._validate_statements(scope, statements),
             self._validate_notifications(notifications, live_until),
         )
         if statement_revision != self._statement_revision:
@@ -122,12 +123,12 @@ class FinancialLedger:
         return LedgerView(scope, timezone, start_date, end_date, known_by, statement_check, live_check, transactions, groups)
 
     async def _read_statements(
-        self, allowed: bool, timezone: str, start: date, end: date, known_by: datetime | None,
+        self, scope: Scope, allowed: bool, timezone: str, start: date, end: date, known_by: datetime | None,
     ) -> _SourceRead[StatementObservation, tuple[ImportBatch, ...]]:
         if not allowed:
             return _SourceRead(SourceCoverage("statement", "disabled"))
         try:
-            batches = await asyncio.to_thread(self._statements.list_import_batches, DEMO_SCOPE)
+            batches = await asyncio.to_thread(self._statements.list_import_batches, scope)
         except Exception:
             return _SourceRead(SourceCoverage("statement", "error", reason="batch_index_unavailable"))
         if not isinstance(batches, tuple) or any(not isinstance(batch, ImportBatch) for batch in batches):
@@ -137,11 +138,11 @@ class FinancialLedger:
 
         async def page(limit, cursor):
             result = await asyncio.to_thread(
-                self._statements.read_statement_observations, DEMO_SCOPE, start_date=start, end_date=end,
+                self._statements.read_statement_observations, scope, start_date=start, end_date=end,
                 before_id=cursor, limit=limit, known_by=known_by,
             )
             if not isinstance(result, StatementPage) or any(
-                not isinstance(item, StatementObservation) or item.scope != DEMO_SCOPE or item.timezone != timezone
+                not isinstance(item, StatementObservation) or item.scope != scope or item.timezone != timezone
                 for item in result.observations
             ):
                 raise ValueError("invalid_statement_page")
@@ -177,11 +178,13 @@ class FinancialLedger:
         coverage = replace(coverage, capture_dropped=state.dropped, capture_failed=state.failed)
         return _SourceRead(coverage, tuple(row for row in rows if known_by is None or row.capture_at <= known_by), state)
 
-    async def _validate_statements(self, result: _SourceRead[StatementObservation, tuple[ImportBatch, ...]]) -> SourceCoverage:
+    async def _validate_statements(
+        self, scope: Scope, result: _SourceRead[StatementObservation, tuple[ImportBatch, ...]],
+    ) -> SourceCoverage:
         if not result.coverage.read_complete:
             return result.coverage
         try:
-            batches = await asyncio.to_thread(self._statements.list_import_batches, DEMO_SCOPE)
+            batches = await asyncio.to_thread(self._statements.list_import_batches, scope)
         except Exception:
             return SourceCoverage("statement", "error", result.coverage.rows_read, "batch_index_unavailable")
         if batches != result.marker:

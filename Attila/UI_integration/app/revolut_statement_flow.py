@@ -7,10 +7,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import flet as ft
 
-from statement_import import ImportPreview, ImportResult, Scope, StatementError, StatementStore
+from financial_ledger import REVOLUT_SCOPE
+from statement_import import ImportPreview, ImportResult, StatementError, StatementStore
 
-
-REVOLUT_SCOPE = Scope("personal", "revolut")
 
 ERROR_MESSAGES = {
     "invalid_header": "Choose an English Revolut personal-account CSV export.",

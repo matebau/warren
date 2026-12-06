@@ -11,6 +11,12 @@
 
 ---
 
+## Finance demo on last-financial
+
+The Finance tab shows statement-backed spending in separate sample and personal Revolut profiles. Signed Android build `0.2.0+12` and narrow light and dark previews were verified on the build host. The Wallet/Revolut switch was tested against mocked native responses. Physical device verification was declined.
+
+See [Finance demo handoff](FINANCE_DEMO_HANDOFF.md) for reproduction, expected totals, APK verification and test results.
+
 ## Sprint Progress Board
 
 | Sprint | Scope | Status | Lead Agent(s) | Verification |
@@ -36,5 +42,6 @@
 
 | Timestamp | Agent / Role | Action Taken | Verified? |
 |---|---|---|---|
+| 2026-12-06 | Codex | Shipped the `last-financial` dashboard with ledger-backed charts, scoped Revolut imports and a native-consent control. | Signed ARM64 build, 16 Finance tests, 89 underlying Finance regressions, and light/dark desktop previews |
 | 2026-12-06 03:40 | Boss Agent + Android Bridge / Design Stylist / Tester | Built unified `Attila/UI_integration/app/` (`v0.2.0`): pulled `newest-mateversion` base + all 3 Android extensions (`min_sdk_version = 28`, `tzdata>=2024.1` aligned), built Security Print Light+Dark `theme.py`, `home_view.py`, `health_host_view.py`, `finance_host_view.py`, restyled `calendar_view.py`, `chat_view.py`, and unified 7-destination Hamburger Drawer `main.py`. Fixed Flet `1.1.4` `Padding.from_ltrb` → `Padding.only` caught by boot test. | Yes (40 files compiled, 13 PASS + 1 optional skip in `0.901s`) |
 | 2026-12-06 03:05 | Boss Agent (`Neon High`) | Sprint 0 complete: created `attila-ui-integration` off `main`, extracted 43 reference files from all 8 remote branches into `Attila/UI_integration/references/`, authored `PROJECT_GOALS.md`, added 3 new agents + 3 skills under `Attila/.agents/`, initialized `PROJECT_STATE.md`. | Yes |

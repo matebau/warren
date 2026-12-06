@@ -4,9 +4,9 @@ from .models import (
     LedgerView, NotificationEvidence, ObservationRef, ReviewGroup, SourceCoverage, SourcePermissions, SpendingSummary,
     Transaction,
 )
-from .service import DEMO_SCOPE, FinancialLedger
+from .service import DEMO_SCOPE, REVOLUT_SCOPE, FinancialLedger
 
 __all__ = [
-    "DEMO_SCOPE", "FinancialLedger", "LedgerView", "NotificationEvidence", "ObservationRef", "ReviewGroup",
+    "DEMO_SCOPE", "REVOLUT_SCOPE", "FinancialLedger", "LedgerView", "NotificationEvidence", "ObservationRef", "ReviewGroup",
     "SourceCoverage", "SourcePermissions", "SpendingSummary", "Transaction",
 ]

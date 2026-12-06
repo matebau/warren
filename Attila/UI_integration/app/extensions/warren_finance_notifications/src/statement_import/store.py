@@ -221,6 +221,18 @@ class StatementStore:
         observations = tuple(_observation(scope, row, known_text) for row in rows[:limit])
         return ObservationPage(observations, rows[limit - 1]["_id"] if len(rows) > limit else None)
 
+    def statement_date_bounds(self, scope: Scope) -> tuple[date, date] | None:
+        """Return inclusive started dates of saved observations for this account."""
+        _check_scope(scope)
+        with self._connection(scope) as db:
+            if db is None:
+                return None
+            first, last = db.execute(
+                "SELECT MIN(started_local), MAX(started_local) FROM statement_observation WHERE account=?",
+                (scope.account_scope,),
+            ).fetchone()
+        return (date.fromisoformat(first[:10]), date.fromisoformat(last[:10])) if first is not None else None
+
     def list_import_batches(self, scope: Scope) -> tuple[ImportBatch, ...]:
         _check_scope(scope)
         with self._connection(scope) as db:
