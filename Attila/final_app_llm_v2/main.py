@@ -355,7 +355,7 @@ async def main(page: ft.Page) -> None:
         await (open_camera(event) if native_mobile else choose_photo(event))
 
     health_host = HealthHostController(
-        page, storage_root, get_palette, is_android=android, is_ios=ios, on_back_home=_go_home
+        page, storage_root, get_palette, is_android=android, is_ios=ios, on_back_home=_go_home, file_picker=file_picker
     )
     async def open_saved_revolut(_event=None) -> None:
         if statement_store is None:

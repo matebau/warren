@@ -1,3 +1,4 @@
 /build/
 /extensions/*/build/
 /extensions/*/src/*.egg-info/
+/output/

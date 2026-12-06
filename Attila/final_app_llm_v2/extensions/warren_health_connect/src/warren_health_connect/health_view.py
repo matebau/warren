@@ -260,6 +260,8 @@ class HealthDataView:
     def _settings_panel(self):
         access = self._access
         assert access is not None
+        if self._source == SourceMode.HEALTH_EXPORT:
+            return self._export_panel()
         apple = self._source == SourceMode.HEALTHKIT
         # HealthKit hides read decisions: "ready" only means the prompt was answered.
         on, off = ("requested", "not requested") if apple else ("allowed", "off")
@@ -294,11 +296,26 @@ class HealthDataView:
             controls.append(self._button("Open Health app", self._open_health_app))
         return _panel(controls, pal)
 
+    def _export_panel(self):
+        """An imported file has no permissions to manage: explain where the data came from."""
+        pal = self._palette
+        controls = [
+            ft.Text(self._source.provider_name, size=18, weight=ft.FontWeight.W_700, color=pal.text),
+            ft.Text("Imported from an Apple Health export file on this device. "
+                    "Import a newer export to update it.", size=13, color=pal.muted),
+        ]
+        if self._consented:
+            controls.append(self._button("Clear local history", self._confirm_disconnect))
+        else:
+            controls.append(self._button("Start saving history", self._enable_cache, primary=True))
+        return _panel(controls, pal)
+
     def _report_details(self):
         source = {
             SourceMode.DEMO_SEEDER: "Sample source: Warren Demo Seeder",
             SourceMode.TOOLBOX: "Sample source: Health Connect Toolbox",
             SourceMode.HEALTHKIT: "Source: Apple Health, combining the apps and devices that share with it",
+            SourceMode.HEALTH_EXPORT: "Source: an Apple Health export file, processed on this device",
         }[self._source]
         pal = self._palette
         controls = [
@@ -307,7 +324,8 @@ class HealthDataView:
         ]
         if self._fixture is not None:
             cutoff = self._fixture.observation_cutoff
-            controls.append(ft.Text(f"Sample recorded through {cutoff:%d %b %Y at %H:%M %Z}.",
+            recorded = "Export" if self._source == SourceMode.HEALTH_EXPORT else "Sample"
+            controls.append(ft.Text(f"{recorded} recorded through {cutoff:%d %b %Y at %H:%M %Z}.",
                                     size=13, color=pal.muted))
         if self._view is not None and self._view.start_date is not None and self._view.end_date is not None:
             try:

@@ -19,11 +19,15 @@ class SourceMode(StrEnum):
     HEALTHKIT is the iOS Apple Health store: HealthKit reads are merged across
     every app and device that shares data with Apple Health, so the iOS bridge
     reports one fixed origin, ``com.apple.health``, for every value and session.
+    HEALTH_EXPORT is a user-imported Apple Health ``export.zip`` (see
+    ``apple_export.py``). It has its own origin and cache file so imported values
+    never mix with, or get overwritten by, live HealthKit reconciliation.
     """
 
     TOOLBOX = "toolbox"
     DEMO_SEEDER = "demo_seeder"
     HEALTHKIT = "healthkit"
+    HEALTH_EXPORT = "health_export"
 
     @property
     def package_name(self) -> str:
@@ -32,17 +36,23 @@ class SourceMode(StrEnum):
             return "androidx.health.connect.client.devtool"
         if self == SourceMode.HEALTHKIT:
             return "com.apple.health"
+        if self == SourceMode.HEALTH_EXPORT:
+            return "com.apple.health.export"
         return "com.warren.demoseeder"
 
     @property
     def provider_name(self) -> str:
         """User-facing name of the on-device health store behind this source."""
-        return "Apple Health" if self == SourceMode.HEALTHKIT else "Health Connect"
+        if self == SourceMode.HEALTHKIT:
+            return "Apple Health"
+        if self == SourceMode.HEALTH_EXPORT:
+            return "Apple Health export"
+        return "Health Connect"
 
     @property
     def is_sample(self) -> bool:
         """True for the synthetic Android sources, False for real Apple Health data."""
-        return self != SourceMode.HEALTHKIT
+        return self not in (SourceMode.HEALTHKIT, SourceMode.HEALTH_EXPORT)
 
 
 QueryStatus = Literal["ok", "invalid_input", "unavailable", "update_required", "error"]
@@ -157,8 +167,8 @@ def decode_read_result(
 def matches_source(series: MetricResult, mode: SourceMode) -> bool:
     """Require the mode's origin and reject foreign provenance in every scoped mode.
 
-    Only Toolbox may report a value without sources. HealthKit, like the seeder,
-    must tag each present value with exactly its origin and absent days with none.
+    Only Toolbox may report a value without sources. HealthKit and the Health
+    export, like the seeder, must tag each present value with exactly its origin and absent days with none.
     """
     origin = mode.package_name
     return all(

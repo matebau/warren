@@ -17,6 +17,7 @@ _SOURCE_FILES = {
     SourceMode.TOOLBOX: "toolbox-history-v1.sqlite3",
     SourceMode.DEMO_SEEDER: "demo-seeder-history-v1.sqlite3",
     SourceMode.HEALTHKIT: "healthkit-history-v1.sqlite3",
+    SourceMode.HEALTH_EXPORT: "health-export-history-v1.sqlite3",
 }
 
 
