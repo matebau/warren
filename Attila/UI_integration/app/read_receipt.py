@@ -8,22 +8,25 @@ Open receipt_gui.pyw for the desktop window.
     python read_receipt.py
     python read_receipt.py "path/to/receipt.HEIC"
     python read_receipt.py "path/to/receipt.jpg" --model gemini-3.8-flash
-    python read_receipt.py --list-models
 """
 
 import argparse
 import json
 import os
+import re
 import sys
 import time
+from base64 import b32encode
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import date as Date
 from datetime import datetime, timezone
+from hashlib import sha256
+from math import isclose
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import TypeVar
-from unicodedata import normalize
+from unicodedata import combining, normalize
 from uuid import uuid4
 
 try:
@@ -48,20 +51,19 @@ IMAGE_DIR = SCRIPT_DIR / "images"
 OUTPUT_DIR = SCRIPT_DIR / "output"
 RETRY_DELAY_SECONDS = 3
 REQUEST_TIMEOUT_MS = 60_000
+DEFAULT_RECEIPT_MODEL = "gemini-4-neon"
 
-# Models with image input, structured JSON and standard Gemini API Free Tier
-# pricing, checked 2026-12-04 against https://aistudio.google.com/docs/pricing
-# and https://aistudio.google.com/docs/models. Listed in order of preference.
-FREE_TIER_MODELS = {
-    "gemini-4-hydrogen": None,
-    "gemini-3.8-flash": None,
-    "gemini-3.6-flash": None,
-    "gemini-3.5-flash-lite": None,
-    "gemini-3.1-flash-lite": None,
-    "gemini-3-flash-preview": "preview",
-    "gemini-2.5-flash-lite": "requires prior Gemini 2.5 usage",
-    "gemini-robotics-er-2-preview": "specialized preview",
-}
+# Existing bank statement clients of extract_with_gemini use this fallback order.
+STRUCTURED_EXTRACTION_FALLBACK_MODELS = (
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3-flash-preview",
+    "gemini-2.5-flash-lite",
+    "gemini-robotics-er-2-preview",
+)
 
 # Gemini understands HEIC and HEIF directly.
 IMAGE_TYPES = {
@@ -217,8 +219,12 @@ def read_receipt_image(
     try:
         return extract_with_gemini(
             [PROMPT, image], Receipt, document="receipt", api_key=api_key,
-            model=model, source_name=image_name,
+            model=model if model is not None else DEFAULT_RECEIPT_MODEL, source_name=image_name,
         )
+    except errors.APIError as exc:
+        if exc.code in {401, 403}:
+            raise ReceiptExtractionError("Check the paid Gemini API key in Profile.") from exc
+        raise ReceiptExtractionError("Gemini could not process this receipt photo.") from exc
     except GeminiExtractionError as exc:
         raise ReceiptExtractionError(str(exc)) from exc
 
@@ -232,7 +238,7 @@ def extract_with_gemini(
     model: str | None = None,
     source_name: str | None = None,
 ) -> StructuredData:
-    models = (model,) if model is not None else tuple(FREE_TIER_MODELS)
+    models = (model,) if model is not None else STRUCTURED_EXTRACTION_FALLBACK_MODELS
     config = types.GenerateContentConfig(
         response_mime_type="application/json",
         response_json_schema=schema.model_json_schema(),
@@ -265,6 +271,8 @@ def extract_with_gemini(
                 failure = "Gemini returned an unreadable API response"
 
             if attempt == len(models):
+                if model is not None:
+                    raise GeminiExtractionError(f"Gemini could not extract the {document}. {failure}.")
                 raise GeminiExtractionError(
                     f"All selected Gemini models failed ({attempt}). "
                     f"{model_name} failed with {failure}."
@@ -293,12 +301,13 @@ def write_text_atomically(path: Path, text: str) -> None:
 
 
 def normalized_receipt_text(text: str | None) -> str:
-    return " ".join(normalize("NFKC", text or "").casefold().split())
+    folded = normalize("NFKD", (text or "").casefold())
+    cleaned = "".join(char if char.isalnum() else " " for char in folded if not combining(char))
+    return " ".join(cleaned.split())
 
 
-def iter_saved_receipts(*, output_dir: Path | None = None) -> Iterator[Receipt]:
-    directory = OUTPUT_DIR if output_dir is None else output_dir
-    for path in sorted(directory.glob("*.json"), reverse=True):
+def _read_saved_receipts(paths: Iterable[Path]) -> Iterator[Receipt]:
+    for path in paths:
         if not path.is_file():
             continue
         try:
@@ -307,31 +316,70 @@ def iter_saved_receipts(*, output_dir: Path | None = None) -> Iterator[Receipt]:
             continue
 
 
+def iter_saved_receipts(*, output_dir: Path | None = None) -> Iterator[Receipt]:
+    directory = OUTPUT_DIR if output_dir is None else output_dir
+    yield from _read_saved_receipts(sorted(directory.glob("*.json"), reverse=True))
+
+
+def _image_filename_key(image_sha256: str) -> str:
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", image_sha256):
+        raise ValueError("Invalid receipt image digest.")
+    return b32encode(bytes.fromhex(image_sha256)).decode("ascii").rstrip("=").lower()
+
+
+def find_duplicate_image(image_sha256: str, *, output_dir: Path | None = None) -> Receipt | None:
+    directory = OUTPUT_DIR if output_dir is None else output_dir
+    key = _image_filename_key(image_sha256)
+    matches = sorted(directory.glob(f"receipt-*-{key}.json"), reverse=True)
+    return next(_read_saved_receipts(matches), None)
+
+
+def _merchant_name(text: str | None) -> str:
+    # A previous scan may have extracted the merchant's legal suffix differently.
+    return re.sub(r"\s+(?:kft|zrt|nyrt|bt|kkt)$", "", normalized_receipt_text(text))
+
+
+def _currency_code(text: str | None) -> str:
+    currency = normalized_receipt_text(text)
+    return "huf" if currency in {"ft", "huf", "forint", "hungarian forint"} else currency
+
+
+def _item_names(receipt: Receipt) -> Counter[str]:
+    return Counter(name for item in receipt.items if (name := normalized_receipt_text(item.name)))
+
+
 def find_possible_duplicate(receipt: Receipt, *, output_dir: Path | None = None) -> Receipt | None:
-    merchant = normalized_receipt_text(receipt.merchant)
+    merchant = _merchant_name(receipt.merchant)
     if not merchant or receipt.date is None or receipt.total is None:
         return None
 
-    currency = normalized_receipt_text(receipt.currency)
-    item_names = Counter(normalized_receipt_text(item.name) for item in receipt.items)
-    item_names.pop("", None)
+    currency = _currency_code(receipt.currency)
+    item_names = _item_names(receipt)
     best_match = None
     best_overlap = -1
     for saved in iter_saved_receipts(output_dir=output_dir):
-        if (normalized_receipt_text(saved.merchant), saved.date, saved.total) != (
-            merchant,
-            receipt.date,
-            receipt.total,
-        ):
+        if saved.date != receipt.date or saved.total is None:
             continue
-        saved_currency = normalized_receipt_text(saved.currency)
+        if not isclose(saved.total, receipt.total, rel_tol=0, abs_tol=0.005):
+            continue
+        saved_currency = _currency_code(saved.currency)
         if currency and saved_currency and currency != saved_currency:
+            continue
+
+        saved_merchant = _merchant_name(saved.merchant)
+        if not saved_merchant:
+            continue
+        saved_names = _item_names(saved)
+        overlap = sum((item_names & saved_names).values())
+        if saved_merchant != merchant:
+            # A shortened trading name needs corroborating item data.
+            short, long = sorted((merchant, saved_merchant), key=len)
+            if len(short) < 3 or not long.startswith(f"{short} ") or not overlap:
+                continue
+        if item_names and saved_names and overlap * 2 < max(item_names.total(), saved_names.total()):
             continue
         if saved == receipt:
             return saved
-
-        saved_names = Counter(normalized_receipt_text(item.name) for item in saved.items)
-        overlap = sum((item_names & saved_names).values())
         if overlap > best_overlap:
             best_match = saved
             best_overlap = overlap
@@ -339,11 +387,16 @@ def find_possible_duplicate(receipt: Receipt, *, output_dir: Path | None = None)
     return best_match
 
 
-def save_receipt(receipt: Receipt, *, output_dir: Path | None = None) -> Path:
+def save_receipt(
+    receipt: Receipt, *, output_dir: Path | None = None, image_sha256: str | None = None,
+) -> Path:
     directory = OUTPUT_DIR if output_dir is None else output_dir
     directory.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    output_path = directory / f"receipt-{timestamp}-{uuid4().hex}.json"
+    digest_suffix = f"-{_image_filename_key(image_sha256)}" if image_sha256 is not None else ""
+    # Put the fingerprint in the filename so it is published atomically with the
+    # receipt while leaving the stored JSON schema compatible with older clients.
+    output_path = directory / f"receipt-{timestamp}-{uuid4().hex}{digest_suffix}.json"
     write_text_atomically(output_path, receipt.model_dump_json(indent=2) + "\n")
     return output_path
 
@@ -354,21 +407,15 @@ def main() -> None:
         "image", nargs="?", type=Path, help="receipt photo (defaults to the most recent image in images/)"
     )
     parser.add_argument(
-        "--model", help="use only this Gemini model (defaults to automatic selection and fallback)"
-    )
-    parser.add_argument(
-        "--list-models", action="store_true", help="show the documented free-tier models and exit"
+        "--model", help="override the built-in receipt model"
     )
     args = parser.parse_args()
 
-    if args.list_models:
-        for model, note in FREE_TIER_MODELS.items():
-            print(f"{model} ({note})" if note else model)
-        return
     try:
         image_path = args.image if args.image is not None else latest_image()
-        receipt = read_receipt(image_path, args.model)
-        output_path = save_receipt(receipt)
+        image_data = image_path.read_bytes()
+        receipt = read_receipt_image(image_data, image_path.name, args.model)
+        output_path = save_receipt(receipt, image_sha256=sha256(image_data).hexdigest())
     except errors.APIError as exc:
         parser.exit(1, f"Receipt run failed. Gemini API error ({exc.code}). {exc.message}\n")
     except (OSError, ValueError, ReceiptExtractionError) as exc:

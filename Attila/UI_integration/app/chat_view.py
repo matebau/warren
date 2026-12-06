@@ -14,7 +14,7 @@ try:
 except ImportError:
     ftg = None  # type: ignore[assignment]
 
-from gemini_models import FREE_CHAT_MODEL, GeminiModel, model_label, supports_web_search
+from gemini_models import DEFAULT_CHAT_MODEL, GeminiModel, model_label
 from theme import LIGHT_PALETTE, ThemePalette, build_badge
 from warren_chat import STARTER_PROMPTS, ChatError, ChatMessage, ChatReply, ChatStore, ask_gemini, chat_title
 
@@ -24,8 +24,6 @@ def create_chat_view(
     store: ChatStore,
     get_api_key: Callable[[], str],
     *,
-    get_paid_mode: Callable[[], bool] = lambda: False,
-    get_default_model: Callable[[], str] = lambda: FREE_CHAT_MODEL,
     get_available_models: Callable[[], Awaitable[tuple[GeminiModel, ...]]] | None = None,
     get_palette: Callable[[], ThemePalette] = lambda: LIGHT_PALETTE,
 ) -> tuple[ft.Column, ft.Container, list[ft.Control], Callable[..., None]]:
@@ -36,7 +34,6 @@ def create_chat_view(
     location: str | None = None
     location_label = ""
     busy = False
-    show_search_notice = False
     model_override: str | None = None
 
     thread = ft.ListView(expand=True, spacing=10, auto_scroll=True)
@@ -50,7 +47,6 @@ def create_chat_view(
         shift_enter=True,
         border_radius=20,
     )
-    web_search = ft.Switch(label="Web search", value=False)
     compact_link_style = ft.ButtonStyle(
         padding=ft.Padding.symmetric(horizontal=8),
         visual_density=ft.VisualDensity.COMPACT,
@@ -81,21 +77,18 @@ def create_chat_view(
                     wrap=True,
                 )
             )
-            if reply.suggestions:
-                content.append(
-                    ft.Text("Google Search suggestions", size=11, weight=ft.FontWeight.W_700, color=pal.ink_muted)
+        if reply and reply.suggestions:
+            content.append(
+                ft.Text("Google Search suggestions", size=11, weight=ft.FontWeight.W_700, color=pal.ink_muted)
+            )
+            content.append(
+                ft.Row(
+                    [ft.OutlinedButton(link.title, url=link.url, style=compact_link_style) for link in reply.suggestions],
+                    spacing=4,
+                    run_spacing=2,
+                    wrap=True,
                 )
-                content.append(
-                    ft.Row(
-                        [
-                            ft.OutlinedButton(link.title, url=link.url, style=compact_link_style)
-                            for link in reply.suggestions
-                        ],
-                        spacing=4,
-                        run_spacing=2,
-                        wrap=True,
-                    )
-                )
+            )
         return ft.Container(
             content=ft.Column(content, spacing=4, tight=True),
             padding=14,
@@ -133,45 +126,28 @@ def create_chat_view(
         ]
 
     def selected_model() -> str:
-        return (model_override or get_default_model()) if get_paid_mode() else FREE_CHAT_MODEL
-
-    def can_search() -> bool:
-        return get_paid_mode() and supports_web_search(selected_model())
-
-    def search_unavailable() -> str:
-        if not get_paid_mode():
-            return "Turn on Paid mode in Profile to use Web search."
-        return "Choose a model that supports Web search."
+        return model_override or DEFAULT_CHAT_MODEL
 
     def refresh_model(*, reset_selection: bool = False) -> None:
-        nonlocal model_override, show_search_notice
+        nonlocal model_override
         pal = get_palette()
         if reset_selection:
             model_override = None
-        paid = get_paid_mode()
         title.color = pal.ink
         model_text.value = model_label(selected_model())
         model_text.color = pal.ink_muted
-        model_arrow.visible = paid
+        can_select_model = get_available_models is not None
+        model_arrow.visible = can_select_model
         model_arrow.color = pal.intaglio
-        header.on_click = choose_model if paid and not busy else None
-        header.tooltip = "Choose chat model" if paid else None
+        header.on_click = choose_model if can_select_model and not busy else None
+        header.tooltip = "Choose chat model" if can_select_model else None
         send_button.icon_color = pal.intaglio
         shortcuts.icon_color = pal.intaglio
         status.color = pal.ink_muted
-        search_notice.color = pal.ink_muted
         composer.bgcolor = pal.paper_tint
         composer.border_color = pal.line
 
-        search_allowed = can_search()
-        web_search.tooltip = None if search_allowed else search_unavailable()
-        web_search.disabled = busy or not search_allowed
-        if not search_allowed:
-            web_search.value = False
-            show_search_notice = False
-        location_text.value = location_label or "Set location"
-        location_button.visible = bool(web_search.value)
-        search_notice.visible = bool(web_search.value) and show_search_notice
+        location_text.value = location_label or "Add location"
         render_thread()
 
     def update(message: str = "", *, reset_model: bool = False) -> None:
@@ -186,15 +162,11 @@ def create_chat_view(
         page.pop_dialog()
 
     async def choose_model(_event) -> None:
-        if busy or not get_paid_mode():
+        if busy or get_available_models is None:
             return
         if not get_api_key():
             update("Save a Gemini API key in Profile to choose a model.")
             return
-        if get_available_models is None:
-            update("Model selection is unavailable.")
-            return
-
         active = True
 
         async def dismiss(_event) -> None:
@@ -229,25 +201,19 @@ def create_chat_view(
             return
 
         current = selected_model()
-        default = get_default_model()
         tiles: list[ft.Control] = []
-        for model in models:
+        for model in (model for model in models if model.web_search):
             async def select(ev, choice: GeminiModel = model) -> None:
                 nonlocal model_override
-                if active and get_paid_mode():
-                    model_override = choice.id if choice.id != get_default_model() else None
+                if active:
+                    model_override = choice.id if choice.id != DEFAULT_CHAT_MODEL else None
                     await close(ev)
                     update()
 
-            details = []
-            if model.id == default:
-                details.append("Profile default")
-            if model.web_search:
-                details.append("Web search")
             tiles.append(
                 ft.ListTile(
                     title=ft.Text(model.label),
-                    subtitle=ft.Text(" · ".join(details)) if details else None,
+                    subtitle=ft.Text("Default") if model.id == DEFAULT_CHAT_MODEL else None,
                     selected=model.id == current,
                     trailing=ft.Icon(ft.Icons.CHECK) if model.id == current else None,
                     on_click=select,
@@ -256,11 +222,11 @@ def create_chat_view(
         options.controls = tiles or [ft.Text("No supported chat models are available for this key.")]
         page.update()
 
-    async def choose_location(_event) -> None:
+    async def choose_location(_event, *, offer_skip: bool = False) -> None:
         city = ft.TextField(
             label="City or area", max_length=100, value=location_label if location == location_label else ""
         )
-        note = ft.Text("Gemini will receive this location when you send a search.", size=12)
+        note = ft.Text("Shared with Gemini for local results.", size=12)
         active = True
         locating = False
 
@@ -291,6 +257,10 @@ def create_chat_view(
 
         async def clear_location(_event) -> None:
             set_location(None)
+
+        async def send_without_location(event) -> None:
+            await cancel_location(event)
+            await send(event, ask_for_location=False)
 
         async def locate(_event) -> None:
             nonlocal locating
@@ -329,6 +299,8 @@ def create_chat_view(
         controls: list[ft.Control] = [city, note]
         if page.platform == ft.PagePlatform.ANDROID and ftg is not None:
             controls.append(locate_button)
+        if offer_skip:
+            controls.append(ft.TextButton("Send without location", on_click=send_without_location))
         page.show_dialog(
             ft.AlertDialog(
                 title=ft.Text("Search location"),
@@ -344,14 +316,11 @@ def create_chat_view(
         )
 
     def show_chat(selected_id: int | None, selected_title: str, loaded: list[ChatMessage]) -> None:
-        nonlocal chat_id, messages, location, location_label, show_search_notice
+        nonlocal chat_id, messages, location, location_label
         chat_id, messages = selected_id, loaded
         title.value = selected_title
         location, location_label = None, ""
         composer.value = ""
-        web_search.value = False
-        show_search_notice = False
-        render_thread()
         update(reset_model=True)
 
     async def new_chat(_event) -> None:
@@ -403,8 +372,8 @@ def create_chat_view(
             busy = False
             update(status.value or "")
 
-    async def send(event) -> None:
-        nonlocal busy, chat_id, show_search_notice
+    async def send(event, *, ask_for_location: bool = True) -> None:
+        nonlocal busy, chat_id
         prompt = (composer.value or "").strip()
         if busy or not prompt:
             return
@@ -415,21 +384,16 @@ def create_chat_view(
         if not key:
             update("Save a Gemini API key in Profile to send messages.")
             return
-        search = bool(web_search.value)
-        if search and not can_search():
-            update(search_unavailable())
-            return
-        if search and not location and re.search(r"\bnear me\b", prompt, re.IGNORECASE):
-            await choose_location(event)
+        if ask_for_location and not location and re.search(r"\bnear me\b", prompt, re.IGNORECASE):
+            await choose_location(event, offer_skip=True)
             return
         model = selected_model()
 
         busy = True
-        show_search_notice = False
         pending_msg = ChatMessage(0, "user", prompt)
         messages.append(pending_msg)
         composer.value = ""
-        update("Searching the web…" if search else "Waiting for Gemini…")
+        update("Working on your message…")
         status_text = ""
         try:
             first_turn = chat_id is None
@@ -439,14 +403,13 @@ def create_chat_view(
                 prompt,
                 history_before,
                 api_key=key,
-                search=search,
-                location=location if search else None,
+                location=location,
                 model=model,
             )
             chat_id, sent, received = await asyncio.to_thread(store.save_turn, chat_id, prompt, reply)
             messages[-1] = sent
             messages.append(received)
-            if reply.sources:
+            if reply.sources or reply.suggestions:
                 live_replies[received.id] = reply
             if first_turn:
                 title.value = chat_title(prompt)
@@ -466,24 +429,11 @@ def create_chat_view(
 
     def starter_item(label: str, prompt: str) -> ft.PopupMenuItem:
         async def fill(_event) -> None:
-            nonlocal show_search_notice
             if not busy:
                 composer.value = prompt
-                search_allowed = can_search()
-                if search_allowed and not web_search.value:
-                    show_search_notice = True
-                web_search.value = search_allowed
-                update("" if search_allowed else search_unavailable())
+                update()
 
         return ft.PopupMenuItem(content=label, on_click=fill)
-
-    async def toggle_search(_event) -> None:
-        nonlocal show_search_notice
-        if web_search.value and not can_search():
-            update(search_unavailable())
-            return
-        show_search_notice = bool(web_search.value)
-        update()
 
     model_text = ft.Text(size=12, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     model_arrow = ft.Icon(ft.Icons.ARROW_DROP_DOWN, size=18)
@@ -494,26 +444,23 @@ def create_chat_view(
     )
     new_button = ft.IconButton(ft.Icons.ADD_COMMENT_OUTLINED, tooltip="New chat", on_click=new_chat)
     history_button = ft.IconButton(ft.Icons.HISTORY, tooltip="Chat history", on_click=open_history)
-    location_text = ft.Text("Set location", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+    location_text = ft.Text("Add location", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     location_button = ft.TextButton(
-        location_text, on_click=choose_location, visible=False, expand=True, style=compact_link_style
+        location_text, on_click=choose_location, expand=True, style=compact_link_style
     )
-    search_notice = ft.Text("Web search requires billing on your Gemini project.", size=12, visible=False)
     send_button = ft.IconButton(ft.Icons.SEND_ROUNDED, tooltip="Send to Gemini", on_click=send)
     shortcuts = ft.PopupMenuButton(
         icon=ft.Icons.AUTO_AWESOME_OUTLINED,
         tooltip="Quick prompts",
         items=[starter_item(label, prompt) for label, prompt in STARTER_PROMPTS],
     )
-    web_search.on_change = toggle_search
     composer.on_submit = send
 
     view = ft.Column(
         [
             thread,
             status,
-            ft.Row([web_search, location_button, shortcuts], spacing=4, alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-            search_notice,
+            ft.Row([location_button, shortcuts], spacing=4, alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
             ft.Row([composer, send_button], vertical_alignment=ft.CrossAxisAlignment.END),
         ],
         expand=True,

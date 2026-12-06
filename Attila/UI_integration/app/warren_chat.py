@@ -18,7 +18,7 @@ except ImportError:
     errors = None  # type: ignore[assignment]
     types = None  # type: ignore[assignment]
 
-from gemini_models import FREE_CHAT_MODEL
+from gemini_models import DEFAULT_CHAT_MODEL
 try:
     from read_receipt import REQUEST_ERRORS, REQUEST_TIMEOUT_MS
 except ImportError:
@@ -127,7 +127,7 @@ class ChatStore:
         self, chat_id: int | None, prompt: str, reply: ChatReply
     ) -> tuple[int, ChatMessage, ChatMessage]:
         created_at = int(time.time())
-        grounded = bool(reply.sources)
+        grounded = bool(reply.sources or reply.suggestions)
         with self._database() as db:
             if chat_id is None:
                 chat_id = db.execute("INSERT INTO chats(title) VALUES (?)", (chat_title(prompt),)).lastrowid
@@ -171,21 +171,18 @@ class _SearchSuggestions(HTMLParser):
             self.url = ""
 
 
-def _read_reply(response: types.GenerateContentResponse, *, search: bool) -> ChatReply:
+def _read_reply(response: types.GenerateContentResponse) -> ChatReply:
     text = (response.text or "").strip()
     if not text:
         raise ChatError("Gemini returned an empty reply.")
-    if not search:
+    metadata = response.candidates[0].grounding_metadata if response.candidates else None
+    if metadata is None:
         return ChatReply(text)
 
-    metadata = response.candidates[0].grounding_metadata if response.candidates else None
     sources: dict[str, Link] = {}
-    chunks = metadata.grounding_chunks if metadata else None
-    for chunk in chunks or []:
+    for chunk in metadata.grounding_chunks or []:
         if chunk.web and chunk.web.uri and _web_url(chunk.web.uri):
             sources.setdefault(chunk.web.uri, Link(chunk.web.title or chunk.web.uri, chunk.web.uri))
-    if not sources:
-        raise ChatError("Gemini returned no web sources. Try adding a city, store, or product to your search.")
 
     suggestions = _SearchSuggestions()
     if metadata.search_entry_point and metadata.search_entry_point.rendered_content:
@@ -199,23 +196,20 @@ def ask_gemini(
     history: list[ChatMessage],
     *,
     api_key: str,
-    search: bool,
     location: str | None,
-    model: str = FREE_CHAT_MODEL,
+    model: str = DEFAULT_CHAT_MODEL,
 ) -> ChatReply:
     instruction = (
         "You are Warren's shopping and local events assistant. Reply concisely in the user's language. "
         "Answer the latest user request. Use earlier turns only when relevant to that request. "
-        "Use web sources for claims about current prices, offers, or events. "
-        "If you cannot verify a claim, say so. For comparisons use like-for-like units and include currency. "
+        "Search the web for current prices, offers, or events and cite your sources. "
+        "If no source verifies current information, clearly say it could not be verified and avoid unverified details. "
+        "For comparisons use like-for-like units and include currency. "
         "For free food, require the event listing to mention it explicitly and flag any conditions. "
         f"Today's date on the user's device is {datetime.now().astimezone().date().isoformat()}."
     )
     if location:
         instruction += f" The user supplied this location for the search: {location}."
-    if not search:
-        instruction += " Web search is off. For time-sensitive questions, explain that current listings require search."
-
     contents: list[types.Content] = []
     recent = history[-24:]
     for user_message, reply in zip(recent, recent[1:]):
@@ -229,7 +223,7 @@ def ask_gemini(
 
     config = types.GenerateContentConfig(
         system_instruction=instruction,
-        tools=[types.Tool(google_search=types.GoogleSearch())] if search else None,
+        tools=[types.Tool(google_search=types.GoogleSearch())],
         automatic_continuation=False,
     )
     http_options = types.HttpOptions(
@@ -243,10 +237,8 @@ def ask_gemini(
             message = "Gemini denied access. Check your API key and project settings in Profile."
         elif exc.code == 404:
             message = "This model is unavailable for your Gemini project. Choose another model."
-        elif search and exc.code == 429:
-            message = "Web search quota is unavailable. Check your Gemini project's billing and quota, or try another model."
         elif exc.code == 429:
-            message = "Gemini quota is unavailable for this model. Check your project's billing and quota, or try another model."
+            message = "Gemini quota is unavailable. Check your project's billing and search quota, or try another model."
         elif exc.code >= 500 or exc.code == 408:
             message = "Gemini is temporarily unavailable. Try again shortly."
         else:
@@ -254,4 +246,4 @@ def ask_gemini(
         raise ChatError(message) from exc
     except REQUEST_ERRORS as exc:
         raise ChatError("Could not reach Gemini. Check your connection and try again.") from exc
-    return _read_reply(response, search=search)
+    return _read_reply(response)
