@@ -32,7 +32,7 @@ except ImportError:
     DeviceCalendar = None  # type: ignore[assignment,misc]
 
 try:
-    from bank_statement import BankStatement, extract_statement, iter_saved_statements, save_statement
+    from bank_statement import BankStatement, iter_saved_statements
     from read_receipt import (
         IMAGE_TYPES,
         OUTPUT_DIR,
@@ -67,13 +67,13 @@ except ImportError:
     def save_receipt(*_a, **_kw):  # type: ignore[misc]
         raise RuntimeError("Install google-genai to save receipts on desktop.")
 
-    def extract_statement(*_a, **_kw):  # type: ignore[misc]
-        raise RuntimeError("Install google-genai to extract bank statements on desktop.")
+try:
+    from statement_import import StatementStore
+    from revolut_statement_flow import REVOLUT_SCOPE, import_revolut_statement
+    from statement_history_view import open_revolut_history
+except ImportError:
+    StatementStore = None  # type: ignore[assignment,misc]
 
-    def save_statement(*_a, **_kw):  # type: ignore[misc]
-        raise RuntimeError("Install google-genai to save bank statements on desktop.")
-
-from bank_statement_parser import parse_statement_pdf
 from calendar_sync import (
     CalendarConfig,
     CalendarError,
@@ -273,38 +273,6 @@ def saved_statements_dialog(page: ft.Page, statements: list[BankStatement]) -> f
     )
 
 
-async def confirm_statement_send(page: ft.Page, *, is_sample: bool) -> bool:
-    choice = asyncio.get_running_loop().create_future()
-
-    async def dismiss(_event) -> None:
-        if not choice.done():
-            choice.set_result(False)
-
-    async def cancel(event) -> None:
-        await dismiss(event)
-        page.pop_dialog()
-
-    async def send(_event) -> None:
-        if not choice.done():
-            choice.set_result(True)
-        page.pop_dialog()
-
-    message = (
-        "The placeholder parser produced sample transactions. Send only the sample text to Gemini?"
-        if is_sample
-        else "Send the text extracted from this bank statement to Gemini?"
-    )
-    page.show_dialog(
-        ft.AlertDialog(
-            title=ft.Text("Send to Gemini?"),
-            content=ft.Text(message),
-            actions=[ft.TextButton("Cancel", on_click=cancel), ft.FilledButton("Send", on_click=send)],
-            on_dismiss=dismiss,
-        )
-    )
-    return await choice
-
-
 async def keep_duplicate(page: ft.Page, saved: Receipt, new: Receipt) -> bool:
     choice = asyncio.get_running_loop().create_future()
 
@@ -384,6 +352,7 @@ async def main(page: ft.Page) -> None:
         default_key = os.environ.get("GEMINI_API_KEY", "").strip() or BASE_API_KEY
 
     statements_dir = storage_root / "statements"
+    statement_store = StatementStore(storage_root / "finance-statements") if StatementStore is not None else None
     chats_dir = storage_root / "chats"
     calendar_dir = storage_root / "calendar"
     calendar_store = CalendarStore(calendar_dir / "calendar.sqlite3")
@@ -523,8 +492,16 @@ async def main(page: ft.Page) -> None:
     health_host = HealthHostController(
         page, storage_root, get_palette, is_android=android, on_back_home=_go_home
     )
+    async def open_saved_revolut(_event=None) -> None:
+        if statement_store is None:
+            status.value = "Install the Warren finance extension to open saved Revolut statements."
+            refresh()
+            return
+        await open_revolut_history(page, statement_store)
+
     finance_host = FinanceHostController(
-        page, storage_root, file_picker, get_palette, is_android=android, on_open_import=_go_import
+        page, storage_root, file_picker, get_palette, is_android=android, on_open_import=_go_import,
+        on_open_statements=open_saved_revolut,
     )
 
     def build_home_snapshot() -> HomeSnapshot:
@@ -536,6 +513,11 @@ async def main(page: ft.Page) -> None:
             statement_count = sum(1 for _ in iter_saved_statements(output_dir=statements_dir))
         except Exception:
             statement_count = 0
+        if statement_store is not None:
+            try:
+                statement_count += len(statement_store.list_import_batches(REVOLUT_SCOPE))
+            except (OSError, ValueError):
+                pass
         try:
             all_events = calendar_store.load_events()
         except Exception:
@@ -576,7 +558,7 @@ async def main(page: ft.Page) -> None:
         for control in (
             menu_button, gallery_button, camera_button, key_button, connect_calendar_button,
             disconnect_calendar_button, import_calendar_button, receipts_button,
-            statement_button, statements_button, paid_mode_switch, receipt_model_button,
+            statement_button, statements_button, legacy_statements_button, paid_mode_switch, receipt_model_button,
             dark_mode_switch, theme_quick_button,
         ):
             control.disabled = busy or camera is not None
@@ -626,7 +608,7 @@ async def main(page: ft.Page) -> None:
             btn.style = primary_style
         for btn in (key_button, gallery_button, statement_button, cancel_camera_button, change_photo_button):
             btn.style = outline_style
-        for btn in (disconnect_calendar_button, import_calendar_button, receipts_button, statements_button):
+        for btn in (disconnect_calendar_button, import_calendar_button, receipts_button, statements_button, legacy_statements_button):
             btn.style = subtle_style
         if active_section != 5:
             page.appbar.title = build_brand_title(SECTIONS[active_section][0], current_palette)
@@ -825,35 +807,21 @@ async def main(page: ft.Page) -> None:
         nonlocal busy
         if busy or camera is not None:
             return
-        api_key = gemini_api_key()
-        if not api_key:
-            status.value = "Save your Gemini API key in Profile to import a bank statement."
+        if statement_store is None:
+            status.value = "Install the Warren finance extension to import a Revolut CSV."
             refresh()
             return
         busy = True
         status.value = ""
         result.visible = False
         refresh()
-        try:
-            files = await file_picker.pick_files(
-                allow_multiple=False,
-                file_type=ft.FilePickerFileType.CUSTOM,
-                allowed_extensions=["pdf"],
-                with_data=True,
-            )
-            if not files:
-                return
-            file = files[0]
-            parsed = await asyncio.to_thread(parse_statement_pdf, file.bytes or b"")
-            if not await confirm_statement_send(page, is_sample=parsed.is_sample):
-                return
-            status.value = "Structuring bank statement…"
+
+        def report(message: str) -> None:
+            status.value = message
             refresh()
-            statement = await asyncio.to_thread(extract_statement, parsed, file.name, api_key=api_key)
-            await asyncio.to_thread(save_statement, statement, output_dir=statements_dir)
-            status.value = "Sample bank statement saved." if statement.is_sample else "Bank statement saved."
-        except Exception as exc:
-            status.value = f"Bank statement import failed. {exc}".replace(api_key, "[redacted]")
+
+        try:
+            await import_revolut_statement(page, file_picker, statement_store, report)
         finally:
             busy = False
             rebuild_home()
@@ -1255,10 +1223,14 @@ async def main(page: ft.Page) -> None:
         "Saved receipts", current_palette, variant="subtle", on_click=open_saved_receipts
     )
     statement_button = build_pill_button(
-        "Upload bank statement (PDF)", current_palette, icon=ft.Icons.PICTURE_AS_PDF_OUTLINED, variant="outline", on_click=upload_statement
+        "Import Revolut statement (CSV)", current_palette, icon=ft.Icons.UPLOAD_FILE_OUTLINED,
+        variant="outline", on_click=upload_statement
     )
     statements_button = build_pill_button(
-        "Saved bank statements", current_palette, variant="subtle", on_click=open_saved_statements
+        "Saved Revolut statements", current_palette, variant="subtle", on_click=open_saved_revolut
+    )
+    legacy_statements_button = build_pill_button(
+        "Earlier saved statements", current_palette, variant="subtle", on_click=open_saved_statements
     )
 
     profile_section_slot = ft.Container()
@@ -1357,11 +1329,11 @@ async def main(page: ft.Page) -> None:
                         [
                             ft.Text("Bank Statements", size=15, weight=ft.FontWeight.W_800, color=pal.ink),
                             ft.Text(
-                                "Upload a bank statement PDF to inspect extracted transactions locally.",
+                                "Import an English Revolut CSV and review the transactions saved on this device.",
                                 size=12,
                                 color=pal.ink_muted,
                             ),
-                            ft.Row([statement_button, statements_button], wrap=True, spacing=8, run_spacing=8),
+                            ft.Row([statement_button, statements_button, legacy_statements_button], wrap=True, spacing=8, run_spacing=8),
                         ],
                         spacing=10,
                         tight=True,

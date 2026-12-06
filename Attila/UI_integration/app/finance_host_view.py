@@ -35,6 +35,7 @@ class FinanceHostController:
         *,
         is_android: bool,
         on_open_import: Callable[[], Awaitable[None]],
+        on_open_statements: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self._page = page
         self._storage_root = storage_root
@@ -42,6 +43,7 @@ class FinanceHostController:
         self._get_palette = get_palette
         self._is_android = is_android
         self._on_open_import = on_open_import
+        self._on_open_statements = on_open_statements
 
         self._service: Any = None
         self._store: Any = None
@@ -75,12 +77,20 @@ class FinanceHostController:
     def summary_text(self) -> tuple[str, str]:
         if self.is_native_ready:
             return "Ready", "Ledger & Alerts"
-        return "Android only", "Ledger on phone"
+        return "Available", "Saved Revolut statements"
 
     def apply_theme(self) -> None:
         pal = self._get_palette()
         badge_text = "Ledger Active" if self.is_native_ready else "Desktop preview"
         badge_tone = "teal" if self.is_native_ready else "outline"
+        statement_actions: list[ft.Control] = []
+        if self._on_open_statements is not None:
+            async def open_statements(_event) -> None:
+                await self._on_open_statements()
+
+            statement_actions.append(
+                build_pill_button("Saved Revolut statements", pal, variant="outline", on_click=open_statements)
+            )
         self._header_slot.content = build_card(
             ft.Column(
                 [
@@ -92,10 +102,11 @@ class FinanceHostController:
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     ),
                     ft.Text(
-                        "Reconciled spending timeline, Wallet/Revolut notifications, and demo CSV ledger.",
+                        "Review saved Revolut CSV statements and open the demo ledger.",
                         size=12,
                         color=pal.ink_muted,
                     ),
+                    *statement_actions,
                 ],
                 spacing=4,
                 tight=True,
@@ -117,8 +128,8 @@ class FinanceHostController:
             "Loading Finance Ledger..."
             if self.is_native_ready
             else (
-                "Live payment notification capture and reconciled ledger run natively on Android. "
-                "You can still upload receipts and bank statements right now from Import."
+                "The Android demo ledger runs on a phone. "
+                "You can import Revolut CSV statements from Import & Receipts."
             )
         )
         self._body_slot.controls = [
