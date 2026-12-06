@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -36,16 +35,10 @@ try:
     from read_receipt import (
         IMAGE_TYPES,
         OUTPUT_DIR,
-        Receipt,
-        find_possible_duplicate,
         iter_saved_receipts,
-        read_receipt_image,
-        receipt_items_summary,
-        save_receipt,
     )
 except ImportError:
     BankStatement = None  # type: ignore[assignment,misc]
-    Receipt = None  # type: ignore[assignment,misc]
     IMAGE_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
     OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
@@ -54,18 +47,6 @@ except ImportError:
 
     def iter_saved_statements(output_dir: Path = OUTPUT_DIR):  # type: ignore[misc]
         return iter(())
-
-    def receipt_items_summary(_receipt) -> str:  # type: ignore[misc]
-        return ""
-
-    def find_possible_duplicate(*_a, **_kw):  # type: ignore[misc]
-        return None
-
-    def read_receipt_image(*_a, **_kw):  # type: ignore[misc]
-        raise RuntimeError("Install google-genai to scan receipts on desktop.")
-
-    def save_receipt(*_a, **_kw):  # type: ignore[misc]
-        raise RuntimeError("Install google-genai to save receipts on desktop.")
 
 try:
     from statement_import import StatementStore
@@ -87,10 +68,11 @@ from calendar_sync import (
 from calendar_view import create_calendar_view
 from chat_view import create_chat_view
 from finance_host_view import FinanceHostController
-from gemini_models import FREE_CHAT_MODEL, GeminiModel, list_available_models, model_label
-from gemini_preferences import GeminiPreferences
+from gemini_models import DEFAULT_CHAT_MODEL, GeminiModel, list_available_models, model_label
 from health_host_view import HealthHostController
 from home_view import HomeSnapshot, create_home_view
+from receipt_imports import ReceiptImports, ReceiptScan
+from receipt_view import receipt_card, receipt_details_dialog, receipt_total_text, saved_receipts_dialog
 from theme import (
     ThemePalette,
     apply_page_theme,
@@ -102,7 +84,6 @@ from theme import (
 )
 from warren_chat import ChatStore
 
-GEMINI_PREFERENCES_KEY = "gemini_model_preferences"
 THEME_MODE_KEY = "warren_theme_mode"
 
 SECTIONS = (
@@ -148,66 +129,6 @@ class _LocalKeyStore:
         if key in data:
             del data[key]
             self._write_all(data)
-
-
-def receipt_total_text(receipt: Receipt) -> str:
-    if receipt.total is None:
-        return "Unknown total"
-    return f"{str(receipt.total).removesuffix('.0')} {receipt.currency or ''}".strip()
-
-
-def saved_receipts_dialog(page: ft.Page, receipts: list[Receipt]) -> ft.AlertDialog:
-    async def close(_event) -> None:
-        page.pop_dialog()
-
-    def receipt_row(receipt: Receipt) -> ft.DataRow:
-        merchant = receipt.merchant or "Unknown merchant"
-        dt = str(receipt.date or "Unknown date")
-        total = receipt_total_text(receipt)
-
-        async def open_receipt(_event) -> None:
-            page.show_dialog(
-                ft.AlertDialog(
-                    title=ft.Text(merchant),
-                    content=ft.Column(
-                        [ft.Text(f"{dt} · {total}"), ft.Text(receipt_items_summary(receipt), selectable=True)],
-                        tight=True,
-                    ),
-                    scrollable=True,
-                    actions=[ft.TextButton("Close", on_click=close)],
-                )
-            )
-
-        return ft.DataRow(
-            cells=[
-                ft.DataCell(
-                    ft.Text(merchant, width=128, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                    on_tap=open_receipt,
-                ),
-                ft.DataCell(ft.Text(dt), on_tap=open_receipt),
-                ft.DataCell(ft.Text(total), on_tap=open_receipt),
-            ]
-        )
-
-    content: ft.Control = ft.Text("No receipts saved yet.")
-    if receipts:
-        table = ft.DataTable(
-            columns=[
-                ft.DataColumn(ft.Text("Merchant")),
-                ft.DataColumn(ft.Text("Date")),
-                ft.DataColumn(ft.Text("Total"), numeric=True),
-            ],
-            rows=[receipt_row(r) for r in receipts],
-            column_spacing=12,
-            horizontal_margin=0,
-        )
-        content = ft.Row([table], scroll=ft.ScrollMode.AUTO)
-    return ft.AlertDialog(
-        title=ft.Text("Saved receipts"),
-        content=ft.Container(width=460, content=content),
-        scrollable=True,
-        actions=[ft.TextButton("Close", on_click=close)],
-    )
 
 
 def saved_statements_dialog(page: ft.Page, statements: list[BankStatement]) -> ft.AlertDialog:
@@ -273,63 +194,6 @@ def saved_statements_dialog(page: ft.Page, statements: list[BankStatement]) -> f
     )
 
 
-async def keep_duplicate(page: ft.Page, saved: Receipt, new: Receipt) -> bool:
-    choice = asyncio.get_running_loop().create_future()
-
-    def resolve(keep: bool) -> None:
-        if not choice.done():
-            choice.set_result(keep)
-
-    async def discard(_event) -> None:
-        resolve(False)
-        page.pop_dialog()
-
-    async def keep(_event) -> None:
-        resolve(True)
-        page.pop_dialog()
-
-    async def dismiss(_event) -> None:
-        resolve(False)
-
-    def summary(receipt: Receipt) -> list[str]:
-        return [
-            receipt.merchant or "Unknown merchant",
-            str(receipt.date or "Unknown date"),
-            receipt_total_text(receipt),
-            receipt_items_summary(receipt),
-        ]
-
-    comparison = [
-        ft.Row(
-            [
-                ft.Text("Saved receipt", expand=True, weight=ft.FontWeight.BOLD),
-                ft.Text("New scan", expand=True, weight=ft.FontWeight.BOLD),
-            ]
-        )
-    ]
-    for saved_value, new_value in zip(summary(saved), summary(new), strict=True):
-        comparison.append(
-            ft.Row(
-                [ft.Text(saved_value, expand=True), ft.Text(new_value, expand=True)],
-                vertical_alignment=ft.CrossAxisAlignment.START,
-            )
-        )
-
-    page.show_dialog(
-        ft.AlertDialog(
-            title=ft.Text("Possible duplicate"),
-            content=ft.Container(width=460, content=ft.Column(comparison, tight=True)),
-            scrollable=True,
-            actions=[
-                ft.FilledButton("Discard new scan", on_click=discard, autofocus=True),
-                ft.TextButton("Keep both", on_click=keep),
-            ],
-            on_dismiss=dismiss,
-        )
-    )
-    return await choice
-
-
 async def main(page: ft.Page) -> None:
     android = page.platform == ft.PagePlatform.ANDROID
     page.title = "Warren"
@@ -345,11 +209,7 @@ async def main(page: ft.Page) -> None:
     else:
         storage_root = OUTPUT_DIR
         output_dir = OUTPUT_DIR / "receipts"
-        try:
-            from receipt_base_key import BASE_API_KEY
-        except ModuleNotFoundError:
-            BASE_API_KEY = ""
-        default_key = os.environ.get("GEMINI_API_KEY", "").strip() or BASE_API_KEY
+        default_key = os.environ.get("GEMINI_API_KEY", "").strip()
 
     statements_dir = storage_root / "statements"
     statement_store = StatementStore(storage_root / "finance-statements") if StatementStore is not None else None
@@ -368,11 +228,6 @@ async def main(page: ft.Page) -> None:
     except Exception:
         personal_key = ""
         status.value = "Could not read the saved API key."
-    try:
-        gemini_preferences = GeminiPreferences.from_storage(await storage.get(GEMINI_PREFERENCES_KEY))
-    except Exception:
-        gemini_preferences = GeminiPreferences()
-        status.value = "Could not read the saved Gemini model settings."
     try:
         calendar_config = CalendarConfig(
             use_device_calendar=(await storage.get("calendar_use_device") or "") == "1",
@@ -394,14 +249,16 @@ async def main(page: ft.Page) -> None:
 
     active_section = 0  # 0=Home, 1=Import, 2=Finance, 3=Calendar, 4=Health, 5=Warren Chat, 6=Profile
     selected: tuple[str, bytes] | None = None
+    pending_photo: tuple[str, bytes] | None = None
+    photo_picker_active = False
     captured_photo = False
     camera = None
     busy = False
-    result = ft.Text(selectable=True, visible=False)
     camera_status = ft.Text(size=13, text_align=ft.TextAlign.CENTER)
     review_status = ft.Text(size=13)
+    receipt_picker_status = ft.Text(size=12, visible=False)
     filename = ft.Text(size=12, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
-    preview_unavailable = ft.Text("Preview unavailable for this photo.", text_align=ft.TextAlign.CENTER)
+    preview_unavailable = ft.Text("Photo ready to scan", text_align=ft.TextAlign.CENTER)
     preview = ft.Image(
         src="",
         fit=ft.BoxFit.CONTAIN,
@@ -480,7 +337,6 @@ async def main(page: ft.Page) -> None:
             page.appbar.title = build_brand_title(section_name, current_palette)
             page.appbar.actions = [theme_quick_button]
         status.value = ""
-        result.visible = False
         refresh()
 
     async def _go_home() -> None:
@@ -543,7 +399,7 @@ async def main(page: ft.Page) -> None:
             finance_status=f_stat,
             finance_subtext=f_sub,
             ai_ready=bool(gemini_api_key()),
-            ai_model_label=model_label(gemini_preferences.base_model if gemini_preferences.paid_mode else FREE_CHAT_MODEL),
+            ai_model_label=model_label(DEFAULT_CHAT_MODEL),
         )
 
     def refresh() -> None:
@@ -558,7 +414,7 @@ async def main(page: ft.Page) -> None:
         for control in (
             menu_button, gallery_button, camera_button, key_button, connect_calendar_button,
             disconnect_calendar_button, import_calendar_button, receipts_button,
-            statement_button, statements_button, legacy_statements_button, paid_mode_switch, receipt_model_button,
+            statement_button, statements_button, legacy_statements_button,
             dark_mode_switch, theme_quick_button,
         ):
             control.disabled = busy or camera is not None
@@ -568,13 +424,14 @@ async def main(page: ft.Page) -> None:
         ):
             control.disabled = busy
         camera_view.can_pop = review_view.can_pop = not busy
+        gallery_button.disabled = gallery_button.disabled or photo_picker_active
+        camera_button.disabled = camera_button.disabled or photo_picker_active
+        change_photo_button.disabled = change_photo_button.disabled or photo_picker_active
+        pending_photo_button.visible = pending_photo is not None
+        receipt_picker_status.visible = bool(receipt_picker_status.value)
         camera_status.visible = bool(camera_status.value)
         review_key_button.visible = not gemini_api_key()
-        paid_mode_switch.value = gemini_preferences.paid_mode
         dark_mode_switch.value = theme_mode == "dark"
-        receipt_model_button.visible = gemini_preferences.paid_mode
-        receipt_model_label.value = model_label(gemini_preferences.base_model)
-        model_status.visible = bool(model_status.value)
         page.update()
 
     async def set_theme_mode(new_mode: str) -> None:
@@ -636,40 +493,57 @@ async def main(page: ft.Page) -> None:
         captured_photo = captured
         filename.value = name
         filename.visible = not captured
-        preview.src = data if suffix not in {".heic", ".heif"} else ""
+        preview.src = data if suffix not in {".heic", ".heif"} and len(data) <= 4 * 1024 * 1024 else ""
         review_preview.content = preview if preview.src else preview_unavailable
         change_photo_button.content = "Retake" if captured else "Choose another"
-        model = gemini_preferences.receipt_model
-        review_status.value = (
-            f"Using {model_label(model)}." if model else "Gemini may try another free-tier model if needed."
-        )
-        result.visible = False
+        review_status.value = ""
 
     async def choose_photo(_event) -> None:
-        nonlocal busy
-        if busy or camera is not None:
+        nonlocal pending_photo, photo_picker_active
+        if busy or photo_picker_active or camera is not None:
             return
-        busy = True
+        before_picker = selected
+        photo_picker_active = True
+        receipt_picker_status.value = ""
         refresh()
         try:
             files = await file_picker.pick_files(
                 allow_multiple=False,
                 file_type=ft.FilePickerFileType.CUSTOM,
                 allowed_extensions=[ext[1:] for ext in IMAGE_TYPES],
-                with_data=True,
+                with_data=page.web is True,
             )
-            if files:
-                select_photo(files[0].name, files[0].bytes or b"")
-        except Exception as exc:
-            message = review_status if selected is not None else status
-            message.value = f"Could not open the photo. {exc}"
+            if not files:
+                return
+            picked = files[0]
+            if picked.path:
+                data = await asyncio.to_thread(Path(picked.path).read_bytes)
+            else:
+                data = picked.bytes or b""
+            if not data or Path(picked.name).suffix.lower() not in IMAGE_TYPES:
+                raise ValueError("Invalid receipt photo")
+            if active_section == 1 and selected is before_picker:
+                select_photo(picked.name, data)
+                pending_photo = None
+            else:
+                pending_photo = (picked.name, data)
+        except Exception:
+            message = review_status if selected is not None else receipt_picker_status
+            message.value = "Could not open this photo. Try choosing it again."
         finally:
-            busy = False
+            photo_picker_active = False
+            refresh()
+
+    async def review_pending_photo(_event) -> None:
+        nonlocal pending_photo
+        if pending_photo is not None and not busy and not photo_picker_active:
+            select_photo(*pending_photo)
+            pending_photo = None
             refresh()
 
     async def open_camera(_event) -> None:
         nonlocal busy, camera
-        if busy or camera is not None or fc is None or fph is None:
+        if busy or photo_picker_active or camera is not None or fc is None or fph is None:
             return
         message = review_status if selected is not None else status
         busy = True
@@ -753,8 +627,7 @@ async def main(page: ft.Page) -> None:
             refresh()
 
     async def send_photo(_event) -> None:
-        nonlocal busy
-        if busy or selected is None or camera is not None:
+        if busy or photo_picker_active or selected is None or camera is not None:
             return
         api_key = gemini_api_key()
         if not api_key:
@@ -762,31 +635,10 @@ async def main(page: ft.Page) -> None:
             refresh()
             return
 
-        busy = True
-        review_status.value = "Reading receipt…"
-        result.visible = False
+        name, data = selected
+        clear_photo()
         refresh()
-        try:
-            name, data = selected
-            receipt = await asyncio.to_thread(
-                read_receipt_image, data, name, model=gemini_preferences.receipt_model, api_key=api_key
-            )
-            result.value = receipt.model_dump_json(indent=2)
-            result.visible = True
-            duplicate = await asyncio.to_thread(find_possible_duplicate, receipt, output_dir=output_dir)
-            if duplicate is not None and not await keep_duplicate(page, duplicate, receipt):
-                status.value = "New scan discarded."
-            else:
-                await asyncio.to_thread(save_receipt, receipt, output_dir=output_dir)
-                status.value = "Receipt saved."
-            clear_photo()
-        except Exception as exc:
-            message = "Receipt could not be saved." if result.visible else "Receipt scan failed."
-            review_status.value = f"{message} {exc}".replace(api_key, "[redacted]")
-        finally:
-            busy = False
-            rebuild_home()
-            refresh()
+        receipt_imports.enqueue(name, data, api_key)
 
     async def open_saved_receipts(_event) -> None:
         nonlocal busy
@@ -813,7 +665,6 @@ async def main(page: ft.Page) -> None:
             return
         busy = True
         status.value = ""
-        result.visible = False
         refresh()
 
         def report(message: str) -> None:
@@ -846,7 +697,7 @@ async def main(page: ft.Page) -> None:
 
     async def edit_key(_event) -> None:
         key_field = ft.TextField(label="Gemini API key", password=True)
-        message = ft.Text("Personal key saved." if personal_key else "")
+        message = ft.Text("Use a key from a billing-enabled Gemini project.", size=12)
 
         async def change_key(value: str) -> None:
             nonlocal personal_key, available_models
@@ -864,7 +715,7 @@ async def main(page: ft.Page) -> None:
                 available_models = None
                 refresh_chat_model(reset_selection=True)
                 rebuild_home()
-                status.value = "API key saved." if value else "Personal key deleted."
+                status.value = "API key saved." if value else "Saved key deleted."
                 if selected is not None:
                     review_status.value = status.value
                 page.pop_dialog()
@@ -890,80 +741,6 @@ async def main(page: ft.Page) -> None:
                 title=ft.Text("Gemini API key"),
                 content=ft.Column([key_field, message], tight=True),
                 actions=[delete_key_button, save_key_button],
-            )
-        )
-
-    async def save_model_preferences(preferences: GeminiPreferences, message: ft.Text) -> bool:
-        nonlocal busy, gemini_preferences
-        if busy:
-            return False
-        busy = True
-        refresh()
-        try:
-            await storage.set(GEMINI_PREFERENCES_KEY, preferences.to_storage())
-        except Exception:
-            message.value = "Could not save your Gemini model settings."
-            return False
-        else:
-            gemini_preferences = preferences
-            refresh_chat_model(reset_selection=True)
-            rebuild_home()
-            return True
-        finally:
-            busy = False
-            refresh()
-
-    async def change_paid_mode(event) -> None:
-        enabled = bool(event.control.value)
-        model_status.value = ""
-        await save_model_preferences(replace(gemini_preferences, paid_mode=enabled), model_status)
-
-    async def select_receipt_model(_event) -> None:
-        nonlocal busy
-        if busy or not gemini_preferences.paid_mode:
-            return
-        if not gemini_api_key():
-            model_status.value = "Save your Gemini API key to choose a model."
-            refresh()
-            return
-        busy = True
-        model_status.value = "Loading Gemini models…"
-        refresh()
-        try:
-            models = tuple(m for m in await get_available_models() if m.receipt)
-        except Exception:
-            model_status.value = "Could not load Gemini models. Check your API key and connection."
-            return
-        else:
-            model_status.value = "" if models else "No receipt-compatible Gemini models were listed for this key."
-        finally:
-            busy = False
-            refresh()
-        if not models:
-            return
-
-        selection_status = ft.Text(size=12)
-
-        async def close(_ev) -> None:
-            if not busy:
-                page.pop_dialog()
-
-        def option(model: GeminiModel) -> ft.ListTile:
-            async def select(_ev) -> None:
-                if await save_model_preferences(replace(gemini_preferences, base_model=model.id), selection_status):
-                    page.pop_dialog()
-
-            return ft.ListTile(
-                title=ft.Text(model.label), selected=model.id == gemini_preferences.base_model, on_click=select
-            )
-
-        page.show_dialog(
-            ft.AlertDialog(
-                title=ft.Text("Default Gemini model"),
-                content=ft.Column([*(option(m) for m in models), selection_status], tight=True),
-                actions=[ft.TextButton("Cancel", on_click=close)],
-                scrollable=True,
-                modal=True,
             )
         )
 
@@ -1182,20 +959,8 @@ async def main(page: ft.Page) -> None:
 
     # Reusable controls (re-themed cleanly when Light/Dark toggles)
     key_button = build_pill_button("Gemini API key", current_palette, variant="outline", on_click=edit_key)
-    paid_mode_switch = ft.Switch(
-        label="Paid mode", value=gemini_preferences.paid_mode, on_change=change_paid_mode
-    )
     dark_mode_switch = ft.Switch(
         label="Dark mode", value=theme_mode == "dark", on_change=on_dark_mode_switch
-    )
-    model_status = ft.Text(size=12, visible=False)
-    receipt_model_label = ft.Text(model_label(gemini_preferences.base_model))
-    receipt_model_button = ft.ListTile(
-        title=ft.Text("Default for receipts and new chats"),
-        subtitle=receipt_model_label,
-        trailing=ft.Icon(ft.Icons.CHEVRON_RIGHT),
-        on_click=select_receipt_model,
-        visible=gemini_preferences.paid_mode,
     )
     connect_calendar_button = build_pill_button(
         "Sync Phone Calendar" if calendar_config.use_device_calendar else "Connect Phone Calendar",
@@ -1227,6 +992,7 @@ async def main(page: ft.Page) -> None:
     gallery_button = build_pill_button(
         "Upload receipt", current_palette, icon=ft.Icons.PHOTO_LIBRARY_OUTLINED, variant="outline", on_click=choose_photo
     )
+    pending_photo_button = ft.TextButton("Review selected photo", on_click=review_pending_photo, visible=False)
     receipts_button = build_pill_button(
         "Saved receipts", current_palette, variant="subtle", on_click=open_saved_receipts
     )
@@ -1243,11 +1009,98 @@ async def main(page: ft.Page) -> None:
 
     profile_section_slot = ft.Container()
     import_section_slot = ft.Container()
+    receipt_activity = ft.Column(spacing=8, tight=True, visible=False)
+
+    def receipt_job_card(job: ReceiptScan) -> ft.Container:
+        pal = current_palette
+        labels = {
+            "queued": "Queued",
+            "processing": "Scanning receipt…",
+            "saved": "Receipt saved",
+            "already_saved": "This photo was already imported",
+            "duplicate": "Possible duplicate",
+            "failed": job.message,
+        }
+
+        async def open_receipt(_event) -> None:
+            if job.receipt is not None:
+                page.show_dialog(receipt_details_dialog(page, job.receipt))
+
+        async def retry(_event) -> None:
+            receipt_imports.retry(job, gemini_api_key())
+
+        async def dismiss(_event) -> None:
+            receipt_imports.dismiss(job)
+
+        async def review_duplicate(_event) -> None:
+            if job.match is None or job.receipt is None:
+                return
+
+            async def close(_ev) -> None:
+                page.pop_dialog()
+
+            async def discard(_ev) -> None:
+                page.pop_dialog()
+                receipt_imports.dismiss(job)
+
+            async def keep(_ev) -> None:
+                page.pop_dialog()
+                receipt_imports.keep(job)
+
+            page.show_dialog(ft.AlertDialog(
+                title=ft.Text("Possible duplicate"),
+                content=ft.Container(width=360, content=ft.Column([
+                    ft.Text("Saved receipt", weight=ft.FontWeight.W_700),
+                    receipt_card(job.match),
+                    ft.Divider(),
+                    ft.Text("New scan", weight=ft.FontWeight.W_700),
+                    receipt_card(job.receipt),
+                ], tight=True, spacing=8)),
+                scrollable=True,
+                actions=[
+                    ft.TextButton("Close", on_click=close),
+                    ft.TextButton("Discard new scan", on_click=discard),
+                    ft.FilledButton("Keep both", on_click=keep),
+                ],
+            ))
+
+        actions = []
+        if job.state in {"saved", "already_saved"}:
+            actions.append(ft.TextButton("View receipt", on_click=open_receipt))
+        elif job.state == "duplicate":
+            actions.append(ft.TextButton("Review duplicate", on_click=review_duplicate))
+        elif job.state == "failed":
+            actions.append(ft.TextButton("Retry", on_click=retry))
+        if job.state not in {"queued", "processing", "duplicate"}:
+            actions.append(ft.TextButton("Dismiss", on_click=dismiss))
+
+        title = job.name
+        if job.receipt is not None:
+            title = f"{job.receipt.merchant or job.name} · {receipt_total_text(job.receipt)}"
+        controls = [
+            ft.Text(title, color=pal.ink, weight=ft.FontWeight.W_700, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+            ft.Text(labels[job.state], size=12, color=pal.ink_muted),
+        ]
+        if actions:
+            controls.append(ft.Row(actions, wrap=True, spacing=4))
+        return build_card(ft.Column(controls, tight=True, spacing=4), pal)
+
+    def refresh_receipt_activity(changed: ReceiptScan | None = None) -> None:
+        jobs = receipt_imports.jobs
+        receipt_activity.visible = bool(jobs)
+        receipt_activity.controls = [receipt_job_card(job) for job in jobs]
+        if changed is not None:
+            if active_section == 0 and changed.state == "saved":
+                rebuild_home()
+                page.update()
+            elif active_section == 1:
+                page.update()
+
+    receipt_imports = ReceiptImports(output_dir, refresh_receipt_activity)
 
     def rebuild_profile_card() -> None:
         pal = current_palette
         calendar_summary.color = pal.ink_muted
-        model_status.color = pal.ink_muted
         profile_section_slot.content = ft.Column(
             [
                 build_card(
@@ -1273,15 +1126,6 @@ async def main(page: ft.Page) -> None:
                         [
                             ft.Text("AI & API", size=15, weight=ft.FontWeight.W_800, color=pal.ink),
                             ft.Row([key_button], wrap=True),
-                            paid_mode_switch,
-                            ft.Text(
-                                "Use a Free Tier project key for free use. Paid mode unlocks model selection and "
-                                "web search in Warren. Gemini billing follows your key's project.",
-                                size=12,
-                                color=pal.ink_muted,
-                            ),
-                            receipt_model_button,
-                            model_status,
                         ],
                         spacing=8,
                         tight=True,
@@ -1308,24 +1152,18 @@ async def main(page: ft.Page) -> None:
 
     def rebuild_import_card() -> None:
         pal = current_palette
+        refresh_receipt_activity()
+        receipt_picker_status.color = pal.ink_muted
         import_section_slot.content = ft.Column(
             [
                 build_card(
                     ft.Column(
                         [
-                            ft.Row(
-                                [
-                                    ft.Text("Receipts", size=15, weight=ft.FontWeight.W_800, color=pal.ink, expand=True),
-                                    build_badge("Gemini OCR", pal, tone="teal"),
-                                ],
-                                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                            ),
-                            ft.Text(
-                                "Snap a photo on Android or pick a receipt image to extract store, date, and items.",
-                                size=12,
-                                color=pal.ink_muted,
-                            ),
+                            ft.Text("Receipts", size=15, weight=ft.FontWeight.W_800, color=pal.ink),
                             ft.Row([camera_button, gallery_button, receipts_button], wrap=True, spacing=8, run_spacing=8),
+                            pending_photo_button,
+                            receipt_picker_status,
+                            receipt_activity,
                         ],
                         spacing=10,
                         tight=True,
@@ -1427,7 +1265,7 @@ async def main(page: ft.Page) -> None:
     )
     page.on_view_pop = view_pop
 
-    document_view = ft.Column([section_content, status, result], scroll=ft.ScrollMode.AUTO, expand=True, spacing=10)
+    document_view = ft.Column([section_content, status], scroll=ft.ScrollMode.AUTO, expand=True, spacing=10)
     home_view, rebuild_home = create_home_view(
         get_palette, build_home_snapshot, navigate_to, is_android=android
     )
@@ -1445,8 +1283,6 @@ async def main(page: ft.Page) -> None:
         page,
         ChatStore(chats_dir / "history.sqlite3"),
         gemini_api_key,
-        get_paid_mode=lambda: gemini_preferences.paid_mode,
-        get_default_model=lambda: gemini_preferences.base_model,
         get_available_models=get_available_models,
         get_palette=get_palette,
     )
