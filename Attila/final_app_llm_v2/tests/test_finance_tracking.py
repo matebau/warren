@@ -90,7 +90,7 @@ class FinanceTrackingTests(unittest.IsolatedAsyncioTestCase):
 
         pending = asyncio.create_task(self.tap(True))
         dialog = await self.until_dialog(1)
-        self.assertIn("15 minutes", dialog.content.value)
+        self.assertIn("until you turn it off", dialog.content.value)
         self.assertFalse(self.switch.value)
         self.assertTrue(self.switch.disabled)
         self.service.start_pilot.assert_not_called()
@@ -99,7 +99,7 @@ class FinanceTrackingTests(unittest.IsolatedAsyncioTestCase):
 
         self.service.start_pilot.assert_awaited_once_with("wallet", "revolut")
         self.assertTrue(self.switch.value)
-        self.assertEqual(self.status, "Tracking on · up to 15 min")
+        self.assertEqual(self.status, "Tracking on")
         await self.tap(False)
         self.service.stop_pilot.assert_awaited_once_with()
         self.service.clear_and_disconnect.assert_not_called()

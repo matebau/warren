@@ -78,7 +78,7 @@ def find_targeted_evidence(
     storage_root: Path,
     user_prompt: str,
     *,
-    max_rows: int = 12,
+    max_rows: int = 20,
 ) -> str:
     """Match specific merchant names, receipt items, or months mentioned in `user_prompt`."""
     prompt_lower = user_prompt.lower()
@@ -148,6 +148,13 @@ def build_llm_briefing(
     recent_days: int = 14,
 ) -> str:
     """Format a compact, privacy-safe, deterministic briefing for Gemini's system_instruction."""
+    window_end = snapshot.analysis_window_end or snapshot.as_of
+    window_note = f" (ending {window_end.isoformat()})" if window_end != snapshot.as_of else ""
+    range_str = (
+        f"{snapshot.finance_date_range[0].isoformat()} to {snapshot.finance_date_range[1].isoformat()}"
+        if snapshot.finance_date_range
+        else "none"
+    )
     lines: list[str] = [
         "[WARREN LOCAL ANALYTICS — COMPUTED BY PYTHON ON DEVICE]",
         (
@@ -156,24 +163,30 @@ def build_llm_briefing(
             "When a correlation says 'insufficient sample', do NOT claim a reliable trend."
         ),
         (
-            f"As of: {snapshot.as_of.isoformat()} | Coverage: "
-            f"Finance={snapshot.finance_days_covered}d ({snapshot.total_purchases} purchases), "
+            f"Today: {snapshot.as_of.isoformat()} | Coverage: "
+            f"Finance={snapshot.finance_days_covered}d ({snapshot.total_purchases} purchases, range {range_str}), "
             f"Receipts={snapshot.receipt_count}, "
             f"Calendar={snapshot.calendar_event_count} events, "
             f"Health={snapshot.health_days_covered}d"
         ),
         "",
-        "SPENDING SUMMARY:",
-        f"- Last 7 days: {_fmt_totals(snapshot.spend_7d)}",
-        f"- Last 30 days: {_fmt_totals(snapshot.spend_30d)}",
+        "SPENDING SUMMARY (FULL HISTORY + RECENT WINDOWS):",
+        f"- All imported data ({range_str}): {_fmt_totals(snapshot.spend_all_time or {})}",
+        f"- Latest 7 days{window_note}: {_fmt_totals(snapshot.spend_7d)}",
+        f"- Latest 30 days{window_note}: {_fmt_totals(snapshot.spend_30d)}",
     ]
 
-    if snapshot.top_merchants_30d:
+    if snapshot.monthly_totals:
+        month_parts = [f"{ym}: {_fmt_totals(tots)} ({cnt} tx)" for ym, tots, cnt in snapshot.monthly_totals]
+        lines.append(f"- Monthly breakdown: {' | '.join(month_parts)}")
+
+    merchants_to_show = snapshot.top_merchants_all_time or snapshot.top_merchants_30d
+    if merchants_to_show:
         top_m = ", ".join(
             f"{m} ({round(tot):,} HUF, {cnt}x)" if cur == "HUF" else f"{m} ({tot:.2f} {cur}, {cnt}x)"
-            for m, tot, cnt, cur in snapshot.top_merchants_30d
+            for m, tot, cnt, cur in merchants_to_show
         )
-        lines.append(f"- Top merchants (30d): {top_m}")
+        lines.append(f"- Top merchants (all imported): {top_m}")
 
     if snapshot.frequent_receipt_items:
         top_i = ", ".join(f"{name} ({cnt}x)" for name, cnt in snapshot.frequent_receipt_items[:6])

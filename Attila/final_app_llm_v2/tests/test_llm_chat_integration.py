@@ -215,6 +215,64 @@ class TestLlmChatIntegration(unittest.TestCase):
             self.assertIn("Last 7d spend: 64,250 HUF · Free 16:00–20:00", texts)
             self.assertFalse(any("pdf" in t.lower() for t in texts))
 
+    def test_empty_personal_db_falls_back_to_synthetic_db_and_anchors_out_of_window_dates(self) -> None:
+        from datetime import date
+        from llm_analytics.analytics_engine import build_analytics_snapshot
+        from llm_analytics.llm_context import build_llm_briefing
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fin_dir = root / "finance-statements"
+            fin_dir.mkdir(parents=True, exist_ok=True)
+            schema = (
+                "CREATE TABLE statement_observation (started_local TEXT, description TEXT, "
+                "amount_minor INTEGER, fee_minor INTEGER, currency TEXT, classification TEXT, "
+                "direction TEXT, status TEXT)"
+            )
+            # 1) Empty personal DB (previously shadowed synthetic DB!)
+            with closing(sqlite3.connect(fin_dir / "revolut-statement-personal-v1.sqlite3")) as db, db:
+                db.execute(schema)
+            # 2) Populated synthetic DB with dates far outside 'today' (e.g. Sept-Oct 2025 vs as_of=2026-04-15)
+            with closing(sqlite3.connect(fin_dir / "revolut-statement-synthetic-v1.sqlite3")) as db, db:
+                db.execute(schema)
+                db.execute("INSERT INTO statement_observation VALUES ('2025-09-10 12:00:00', 'Lidl', -450000, 0, 'HUF', 'card', 'out', 'completed')")
+                db.execute("INSERT INTO statement_observation VALUES ('2025-10-12 15:00:00', 'Aldi', -320000, 0, 'HUF', 'card', 'out', 'completed')")
+
+            snap = build_analytics_snapshot(root, as_of=date(2026, 4, 15))
+            self.assertEqual(snap.total_purchases, 2)
+            self.assertEqual(snap.spend_all_time.get("HUF"), 7700.0)
+            self.assertEqual(snap.analysis_window_end, date(2025, 10, 12))
+            self.assertEqual(snap.spend_30d.get("HUF"), 3200.0)
+            self.assertEqual(len(snap.monthly_totals), 2)
+
+            briefing = build_llm_briefing(snap, user_prompt="How much did I spend at Lidl?", storage_root=root)
+            self.assertIn("7,700 HUF", briefing)
+            self.assertIn("2025-09", briefing)
+            self.assertIn("2025-10", briefing)
+            self.assertIn("Lidl", briefing)
+
+    def test_notification_tracking_has_no_15_min_timeout(self) -> None:
+        capture_kt = (
+            APP_ROOT
+            / "extensions"
+            / "warren_finance_notifications"
+            / "src"
+            / "flutter"
+            / "warren_finance_notifications"
+            / "android"
+            / "src"
+            / "main"
+            / "kotlin"
+            / "com"
+            / "warren"
+            / "financenotifications"
+            / "CaptureRuntime.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Long.MAX_VALUE", capture_kt)
+        tracking_py = (APP_ROOT / "finance_tracking.py").read_text(encoding="utf-8")
+        self.assertNotIn("15 min", tracking_py)
+        self.assertNotIn("15 minutes", tracking_py)
+
 
 if __name__ == "__main__":
     unittest.main()

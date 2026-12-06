@@ -105,32 +105,41 @@ def _parse_iso_dt(raw: str | None) -> datetime | None:
 
 
 def _open_readonly(path: Path) -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=2.0)
+    resolved = path.resolve()
+    try:
+        return sqlite3.connect(resolved.as_uri() + "?mode=ro", uri=True, timeout=2.0)
+    except sqlite3.Error:
+        return sqlite3.connect(str(resolved), timeout=2.0)
 
 
-def _find_finance_db(storage_root: Path) -> Path | None:
+def _list_finance_dbs(storage_root: Path) -> list[Path]:
     finance_dir = storage_root / "finance-statements"
     if not finance_dir.is_dir():
-        return None
+        return []
+    ordered: list[Path] = []
+    seen: set[Path] = set()
     preferred = [
         finance_dir / "revolut-statement-personal-v1.sqlite3",
         finance_dir / "personal-revolut-v1.sqlite3",
+        finance_dir / "revolut-statement-synthetic-v1.sqlite3",
         finance_dir / "demo-statement-v1.sqlite3",
     ]
     for candidate in preferred:
         if candidate.is_file():
-            return candidate
+            resolved = candidate.resolve()
+            if resolved not in seen:
+                ordered.append(candidate)
+                seen.add(resolved)
     for candidate in sorted(finance_dir.glob("*.sqlite3")):
         if candidate.is_file():
-            return candidate
-    return None
+            resolved = candidate.resolve()
+            if resolved not in seen:
+                ordered.append(candidate)
+                seen.add(resolved)
+    return ordered
 
 
-def load_finance_observations(storage_root: Path) -> list[FinanceTx]:
-    """Read completed & pending transactions from Warren's statement_observation SQLite table."""
-    db_path = _find_finance_db(storage_root)
-    if db_path is None:
-        return []
+def _read_finance_db(db_path: Path) -> list[FinanceTx]:
     rows: list[FinanceTx] = []
     try:
         with closing(_open_readonly(db_path)) as db:
@@ -167,6 +176,74 @@ def load_finance_observations(storage_root: Path) -> list[FinanceTx]:
     except (OSError, sqlite3.Error):
         return []
     return rows
+
+
+def _read_legacy_json_statements(storage_root: Path) -> list[FinanceTx]:
+    """Also read any legacy JSON statements saved under statements/*.json."""
+    stmt_dir = storage_root / "statements"
+    if not stmt_dir.is_dir():
+        return []
+    rows: list[FinanceTx] = []
+    for path in sorted(stmt_dir.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                continue
+        except (OSError, ValueError):
+            continue
+        for raw_tx in data.get("transactions") or []:
+            if not isinstance(raw_tx, dict):
+                continue
+            d = _parse_iso_date(raw_tx.get("date"))
+            if d is None or raw_tx.get("amount") is None:
+                continue
+            try:
+                amt = float(raw_tx["amount"])
+            except (TypeError, ValueError):
+                continue
+            signed_minor = int(round(amt * 100))
+            rows.append(
+                FinanceTx(
+                    day=d,
+                    started_local=d.isoformat(),
+                    merchant=str(raw_tx.get("description") or "Unknown merchant").strip() or "Unknown merchant",
+                    amount_major=abs(amt),
+                    signed_minor=signed_minor,
+                    fee_minor=0,
+                    currency=str(raw_tx.get("currency") or "HUF").upper(),
+                    classification="statement",
+                    direction="out" if signed_minor < 0 else "in",
+                    status="completed",
+                )
+            )
+    return rows
+
+
+def load_finance_observations(storage_root: Path) -> list[FinanceTx]:
+    """Read transactions across ALL finance SQLite stores (personal + synthetic fallback) & legacy JSON."""
+    all_rows: list[FinanceTx] = []
+    seen_keys: set[tuple[str, str, int, str]] = set()
+
+    for db_path in _list_finance_dbs(storage_root):
+        db_rows = _read_finance_db(db_path)
+        for tx in db_rows:
+            dedup_key = (tx.started_local, tx.merchant, tx.signed_minor, tx.currency)
+            if dedup_key not in seen_keys:
+                seen_keys.add(dedup_key)
+                all_rows.append(tx)
+        # If personal DB has data, prefer personal data over synthetic demo to avoid mixing fake & real rows
+        if db_rows and "personal" in db_path.name.lower():
+            break
+
+    if not all_rows:
+        for tx in _read_legacy_json_statements(storage_root):
+            dedup_key = (tx.started_local, tx.merchant, tx.signed_minor, tx.currency)
+            if dedup_key not in seen_keys:
+                seen_keys.add(dedup_key)
+                all_rows.append(tx)
+
+    all_rows.sort(key=lambda t: (t.day, t.started_local, t.merchant))
+    return all_rows
 
 
 def load_receipts(storage_root: Path) -> list[ReceiptRecord]:

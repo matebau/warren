@@ -89,6 +89,11 @@ class AnalyticsSnapshot:
     upcoming_days: tuple[UpcomingDayOutlook, ...]
     daily_patterns: tuple[DailyPattern, ...]  # Chronological (oldest -> newest)
     analytics_db_path: Path | None = None
+    spend_all_time: dict[str, float] = None  # type: ignore[assignment]
+    finance_date_range: tuple[date, date] | None = None
+    analysis_window_end: date | None = None
+    monthly_totals: tuple[tuple[str, dict[str, float], int], ...] = ()
+    top_merchants_all_time: tuple[tuple[str, float, int, str], ...] = ()
 
 
 def _day_spend(row: DailyPattern, currency: str) -> float:
@@ -215,10 +220,10 @@ def build_analytics_snapshot(
     storage_root: Path,
     *,
     as_of: date | None = None,
-    lookback_days: int = 90,
+    lookback_days: int = 365,
     persist_cache: bool = True,
 ) -> AnalyticsSnapshot:
-    """Join all 4 local stores by YYYY-MM-DD, cache into analytics.sqlite3, and compute stats."""
+    """Join all 4 local stores by YYYY-MM-DD across full history, cache into analytics.sqlite3, and compute stats."""
     finance_rows = load_finance_observations(storage_root)
     receipts = load_receipts(storage_root)
     cal_events = load_calendar_events(storage_root)
@@ -226,13 +231,31 @@ def build_analytics_snapshot(
 
     outflows = [tx for tx in finance_rows if tx.is_completed_outflow]
 
-    # Determine reference date (default: today, or latest data date if explicitly passed)
-    ref_day = as_of or date.today()
-    start_day = ref_day - timedelta(days=max(1, lookback_days) - 1)
-
-    # Finance coverage window (any day between earliest and latest observed statement day is observed 0 if no purchase)
+    # Device date vs smart data anchor (so statements outside [today-30d, today] are NEVER invisible!)
+    device_today = as_of or date.today()
     finance_min_day = min((tx.day for tx in finance_rows), default=None)
     finance_max_day = max((tx.day for tx in finance_rows), default=None)
+    receipt_days = [r.day for r in receipts if r.day is not None]
+    latest_spend_day = max(
+        [d for d in (finance_max_day, max(receipt_days, default=None)) if d is not None],
+        default=None,
+    )
+    earliest_spend_day = min(
+        [d for d in (finance_min_day, min(receipt_days, default=None)) if d is not None],
+        default=None,
+    )
+    recent_30_cutoff = device_today - timedelta(days=29)
+    has_recent_spend = any(recent_30_cutoff <= tx.day <= device_today for tx in outflows) or any(
+        recent_30_cutoff <= d <= device_today for d in receipt_days
+    )
+    ref_day = device_today if (has_recent_spend or latest_spend_day is None) else latest_spend_day
+
+    # Span full imported history (capped at lookback_days so SQLite stays fast)
+    if earliest_spend_day is not None and earliest_spend_day < ref_day:
+        span_days = min(max(lookback_days, 90), (ref_day - earliest_spend_day).days + 1)
+    else:
+        span_days = max(1, min(lookback_days, 90))
+    start_day = ref_day - timedelta(days=span_days - 1)
 
     tx_by_day: dict[date, list[FinanceTx]] = defaultdict(list)
     currency_totals: Counter[str] = Counter()
@@ -337,6 +360,47 @@ def build_analytics_snapshot(
     spend_7d = _window_totals(7)
     spend_30d = _window_totals(30)
 
+    # Full-history all-time totals, monthly breakdown, and all-time top merchants (NO 30-day limit!)
+    all_time_by_cur: dict[str, float] = defaultdict(float)
+    monthly_map: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    monthly_counts: Counter[str] = Counter()
+    all_merch_sum: dict[tuple[str, str], float] = defaultdict(float)
+    all_merch_cnt: Counter[tuple[str, str]] = Counter()
+    if outflows:
+        for tx in outflows:
+            all_time_by_cur[tx.currency] += tx.amount_major
+            ym = tx.day.strftime("%Y-%m")
+            monthly_map[ym][tx.currency] += tx.amount_major
+            monthly_counts[ym] += 1
+            key = (tx.merchant, tx.currency)
+            all_merch_sum[key] += tx.amount_major
+            all_merch_cnt[key] += 1
+    else:
+        for r in receipts:
+            if r.day is not None and r.total is not None:
+                all_time_by_cur[r.currency] += r.total
+                ym = r.day.strftime("%Y-%m")
+                monthly_map[ym][r.currency] += r.total
+                monthly_counts[ym] += 1
+                key = (r.merchant, r.currency)
+                all_merch_sum[key] += r.total
+                all_merch_cnt[key] += 1
+
+    spend_all_time = {k: round(v, 2) for k, v in all_time_by_cur.items() if v > 0}
+    monthly_totals = tuple(
+        (ym, {c: round(a, 2) for c, a in monthly_map[ym].items() if a > 0}, monthly_counts[ym])
+        for ym in sorted(monthly_map.keys())
+    )
+    top_merchants_all_time = tuple(
+        (m, round(tot, 2), all_merch_cnt[(m, c)], c)
+        for (m, c), tot in sorted(all_merch_sum.items(), key=lambda kv: kv[1], reverse=True)[:8]
+    )
+    finance_date_range = (
+        (earliest_spend_day, latest_spend_day)
+        if (earliest_spend_day is not None and latest_spend_day is not None)
+        else None
+    )
+
     # Top merchants in last 30d
     cutoff_30 = ref_day - timedelta(days=29)
     merch_sum: dict[tuple[str, str], float] = defaultdict(float)
@@ -432,10 +496,10 @@ def build_analytics_snapshot(
             )
         )
 
-    # Upcoming 5-day calendar outlook
+    # Upcoming 5-day calendar outlook (always anchored to real device_today)
     upcoming: list[UpcomingDayOutlook] = []
     for offset in range(5):
-        d = ref_day + timedelta(days=offset)
+        d = device_today + timedelta(days=offset)
         evs = cal_by_day.get(d, [])
         busy = sum(e.duration_minutes for e in evs if not e.is_all_day)
         slots = compute_free_windows(evs, d, min_minutes=45)
@@ -456,7 +520,7 @@ def build_analytics_snapshot(
         )
 
     return AnalyticsSnapshot(
-        as_of=ref_day,
+        as_of=device_today,
         primary_currency=primary_currency,
         finance_days_covered=len(fin_days),
         total_purchases=len(outflows),
@@ -471,4 +535,9 @@ def build_analytics_snapshot(
         upcoming_days=tuple(upcoming),
         daily_patterns=tuple(daily_rows),
         analytics_db_path=analytics_db,
+        spend_all_time=spend_all_time,
+        finance_date_range=finance_date_range,
+        analysis_window_end=ref_day,
+        monthly_totals=monthly_totals,
+        top_merchants_all_time=top_merchants_all_time,
     )
