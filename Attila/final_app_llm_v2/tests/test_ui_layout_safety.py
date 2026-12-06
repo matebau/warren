@@ -190,11 +190,15 @@ class TestFullAppBootAndDrawer(unittest.TestCase):
                 self.assertEqual(page.appbar.actions, [])
                 _run_coro(switch.on_change(SimpleNamespace(control=SimpleNamespace(value=True))))
                 self.assertEqual(page.theme_mode, ft.ThemeMode.DARK)
+                self.assertEqual(page.drawer.controls[0].content.controls[-1].color, DARK_PALETTE.ink)
+                self.assertEqual(page.drawer.controls[1].color, DARK_PALETTE.line)
                 for idx in range(7):
                     _run_coro(page.drawer.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=idx))))
                     self.assertEqual(page.drawer.selected_index, idx)
                 _run_coro(switch.on_change(SimpleNamespace(control=SimpleNamespace(value=False))))
                 self.assertEqual(page.theme_mode, ft.ThemeMode.LIGHT)
+                self.assertEqual(page.drawer.controls[0].content.controls[-1].color, LIGHT_PALETTE.ink)
+                self.assertEqual(page.drawer.controls[1].color, LIGHT_PALETTE.line)
 
 
 class TestCalendarProfile(unittest.IsolatedAsyncioTestCase):

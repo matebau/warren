@@ -1,6 +1,7 @@
 """Local exact-money projections for the Finance dashboard."""
 
 import hashlib
+import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
@@ -21,20 +22,43 @@ _DEMO_HASH = "bbf5bbae2bcecadf487bd0e4a7c2dee1fd11b37f724001e11b4a685f66861fc2"
 _SEEDED = "finance-sample-v1.initialized"
 
 _MERCHANTS = {
-    "Groceries": ("lidl", "aldi", "spar", "example market"),
+    "Groceries": (
+        "lidl", "aldi", "spar", "interspar", "tesco", "auchan", "penny", "penny market",
+        "roni abc", "roni elelmiszer", "cba", "cba prima", "coop", "real elelmiszer", "kifli hu",
+        "example market",
+    ),
     "Dining & takeaway": (
         "university canteen", "university buffet", "campus bistro", "wolt", "foodora",
+        "mcdonalds", "mcdonald s", "kfc", "burger king", "pizza hut", "padthai wokbar",
         "example takeaway", "example restaurant", "example sandwich bar", "example bistro",
     ),
-    "Coffee & snacks": ("campus cafe", "example tea house", "lipoti pekseg", "example vending"),
-    "Transport": ("bkk",),
-    "Sports": ("example sports shop",),
-    "Entertainment": ("example cinema",),
-    "Household": ("dm", "example household shop"),
-    "Education": ("example bookshop",),
-    "Subscriptions": ("example mobile plan", "example music subscription"),
+    "Coffee & snacks": (
+        "campus cafe", "lipoti pekseg", "fornetti", "starbucks", "costa coffee", "cafe frei",
+        "example tea house", "example vending",
+    ),
+    "Transport": (
+        "bkk", "bkk automata", "budapestgo", "mav", "mav start", "mav app", "jegy mav hu",
+        "volanbusz", "bolt taxi", "uber trip",
+    ),
+    "Fuel": ("mol", "mol kut", "omv", "shell", "lukoil"),
+    "Sports": ("decathlon", "intersport", "hervis", "example sports shop"),
+    "Entertainment": ("cinema city", "art mozi", "example cinema"),
+    "Household": ("dm", "dm drogerie markt", "rossmann", "mueller", "muller", "ikea", "jysk", "example household shop"),
+    "Pharmacy": ("benu", "benu gyogyszertar", "alma gyogyszertar", "pingvin patika"),
+    "Shopping": ("h m", "zara", "reserved", "aliexpress", "emag", "mediamarkt", "media markt"),
+    "Education": ("libri", "bookline", "example bookshop"),
+    "Subscriptions": (
+        "spotify", "spotify premium", "netflix", "netflix com", "disney plus",
+        "example mobile plan", "example music subscription",
+    ),
 }
 _CATEGORY_BY_MERCHANT = {merchant: category for category, merchants in _MERCHANTS.items() for merchant in merchants}
+_MERCHANT_SUFFIX = re.compile(
+    r" (?:[0-9]+|(?:uzlet|aruhaz) (?:szam )?[0-9]+|"
+    r"budapest(?: (?:[ivxlcdm]{1,6}|[0-9]{1,2})(?: kerulet)?)?|debrecen|szeged|pecs|gyor|miskolc|nyiregyhaza|"
+    r"szekesfehervar|kecskemet|szombathely|sopron|veszprem|siofok|"
+    r"magyarorszag|hungary|hun|hu|kft|zrt|nyrt|bt|kkt)$"
+)
 
 
 def seed_sample(store: StatementStore, storage_root: Path) -> None:
@@ -62,9 +86,25 @@ def seed_sample(store: StatementStore, storage_root: Path) -> None:
 
 
 def merchant_category(description: str) -> str:
+    """Classify a recognized merchant with optional location, branch ID or legal suffix."""
     normalized = unicodedata.normalize("NFKD", description.casefold())
     plain = "".join(character for character in normalized if not unicodedata.combining(character))
-    return _CATEGORY_BY_MERCHANT.get(" ".join(plain.split()), "Uncategorized")
+    plain = re.sub(r"^\s*(?:paypal|sq|sumup)\s*\*\s*", "", plain)
+    name = " ".join(re.findall(r"[^\W_]+", plain.replace("'", "").replace("’", "")))
+    while name not in _CATEGORY_BY_MERCHANT:
+        shorter = _MERCHANT_SUFFIX.sub("", name)
+        if shorter == name:
+            return "Uncategorized"
+        name = shorter
+    return _CATEGORY_BY_MERCHANT[name]
+
+
+def transaction_category(item: Transaction) -> str:
+    if item.classification == "card_purchase":
+        return merchant_category(item.description)
+    if item.classification == "unknown":
+        return "Uncategorized"
+    return item.classification.replace("_", " ").capitalize()
 
 
 def format_money(minor: int | None, currency: str) -> str:
@@ -121,7 +161,7 @@ def dashboard_projection(view: LedgerView, currency: str) -> DashboardProjection
     if complete:
         for item in view.purchase_series():
             if item.currency == currency and item.confidence == "confirmed":
-                category_amounts[merchant_category(item.description)] -= item.amount_minor
+                category_amounts[transaction_category(item)] -= item.amount_minor
 
     daily_values = [day.confirmed_minor for day in days if day.confirmed_minor is not None]
     confirmed = sum(daily_values) if daily_values else None

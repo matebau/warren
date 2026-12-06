@@ -259,6 +259,48 @@ class StatementStore:
             ).fetchall()
         return tuple(BatchRow(*row) for row in rows)
 
+    def delete_import_batch(self, scope: Scope, batch_id: int, *, confirmed: bool = False) -> bool:
+        """Remove one import and retain transactions that also appear in other imports."""
+        _check_scope(scope)
+        _validate_id(batch_id, "invalid_batch")
+        if confirmed is not True:
+            raise StatementError("delete_confirmation_required")
+        account = scope.account_scope
+        with self._connection(scope, write=True, create=False) as db:
+            if db is None:
+                return False
+            # Move shared transactions before deleting their first batch cascades.
+            db.execute(
+                """UPDATE statement_observation AS o
+                   SET (first_batch, source_row) = (
+                       SELECT r.batch_id, r.source_row FROM batch_row AS r
+                       WHERE r.account=o.account AND r.observation_row=o._id AND r.batch_id<>:batch
+                       ORDER BY r.batch_id, r.source_row LIMIT 1
+                   )
+                   WHERE o.account=:account AND o.first_batch=:batch AND EXISTS (
+                       SELECT 1 FROM batch_row AS r
+                       WHERE r.account=o.account AND r.observation_row=o._id AND r.batch_id<>:batch
+                   )""",
+                {"account": account, "batch": batch_id},
+            )
+            deleted = db.execute("DELETE FROM import_batch WHERE account=? AND _id=?", (account, batch_id)).rowcount
+            if not deleted:
+                return False
+            db.execute(
+                """UPDATE statement_observation AS o SET review_marked_at=NULL
+                   WHERE o.account=? AND o.review_marked_at IS NOT NULL AND NOT EXISTS (
+                       SELECT 1 FROM statement_observation AS other
+                       WHERE other.account=o.account AND other.anchor=o.anchor AND other._id<>o._id
+                   )""",
+                (account,),
+            )
+            db.execute(
+                """DELETE FROM account_scope WHERE account=?
+                   AND NOT EXISTS (SELECT 1 FROM import_batch WHERE import_batch.account=account_scope.account)""",
+                (account,),
+            )
+            return True
+
     def clear_scope(self, scope: Scope, *, confirmed: bool = False) -> int:
         _check_scope(scope)
         if confirmed is not True:

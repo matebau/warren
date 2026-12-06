@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import flet as ft
 
-from revolut_statement_flow import REVOLUT_SCOPE, confirm_csv_preview, import_revolut_statement
+from revolut_statement_flow import REVOLUT_SCOPE, choose_statement_timezone, confirm_csv_preview, import_revolut_statement
 from statement_history_view import open_revolut_history
 from statement_import import Scope, StatementStore
 
@@ -81,6 +81,40 @@ class RevolutStatementFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(result)
         review.assert_awaited_once()
         self.assertFalse(self.store.directory.exists())
+
+    async def test_saved_history_confirm_deletes_only_the_chosen_import(self):
+        first, _ = await self.run_import()
+        self.write_rows(HEADER, CARD)
+        second, _ = await self.run_import()
+        on_deleted = Mock()
+        await open_revolut_history(self.page, self.store, on_deleted=on_deleted)
+        dialog = self.page.show_dialog.call_args.args[0]
+        history = dialog.content.content
+        latest = history.controls[1]
+        self.assertEqual(latest.trailing.content, "Delete")
+
+        await latest.trailing.on_click(None)
+        self.assertEqual(dialog.title.value, "Delete statement?")
+        await dialog.actions[0].on_click(None)
+        self.assertEqual(len(self.store.list_import_batches(REVOLUT_SCOPE)), 2)
+
+        await latest.trailing.on_click(None)
+        await dialog.actions[1].on_click(None)
+        self.assertEqual(dialog.title.value, "Saved statements")
+        self.assertEqual(history.controls[0].value, "1 saved import")
+        self.assertEqual([batch.batch_id for batch in self.store.list_import_batches(REVOLUT_SCOPE)], [first.batch_id])
+        self.assertNotEqual(first.batch_id, second.batch_id)
+        on_deleted.assert_called_once_with()
+
+    async def test_timezone_is_prefilled_and_can_be_confirmed(self):
+        for suggested, expected in (("", "Europe/Budapest"), ("UTC", "UTC")):
+            with self.subTest(suggested=suggested):
+                picker = asyncio.create_task(choose_statement_timezone(self.page, suggested=suggested))
+                await asyncio.sleep(0)
+                dialog = self.page.show_dialog.call_args.args[0]
+                self.assertEqual(dialog.content.controls[1].value, expected)
+                await dialog.actions[1].on_click(None)
+                self.assertEqual(await picker, expected)
 
     async def test_pdf_or_unreadable_selection_never_persists(self):
         self.source.write_bytes(b"%PDF-1.6 fictional")

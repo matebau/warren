@@ -16,7 +16,7 @@ import flet as ft
 from finance_host_view import FinanceHostController
 from theme import palette_for
 from finance_dashboard_model import (
-    DEMO_END, DEMO_START, DEMO_TIMEZONE, dashboard_projection, merchant_category, seed_sample,
+    DEMO_END, DEMO_START, DEMO_TIMEZONE, dashboard_projection, merchant_category, seed_sample, transaction_category,
 )
 from financial_ledger import DEMO_SCOPE, REVOLUT_SCOPE, FinancialLedger, SourceCoverage, SourcePermissions
 from revolut_statement_flow import import_revolut_statement
@@ -137,6 +137,30 @@ class FinanceDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.statement.reason, "invalidated")
         self.assertFalse(result.transactions)
 
+    async def test_realistic_csv_descriptions_use_the_same_categories_as_transaction_rows(self):
+        source = self.root / "merchant-descriptions.csv"
+        purchases = (
+            ("Card Payment", "Current", "2025-11-02 12:20:30", "2025-11-02 12:21:30",
+             "LIDL 0301 Budapest XI. kerület", "-3987.00", "0.00", "HUF", "COMPLETED", "16013.00"),
+            ("Card Payment", "Current", "2025-11-02 14:31:30", "2025-11-02 14:32:30",
+             "BKK Zrt. Budapest", "-450.00", "0.00", "HUF", "COMPLETED", "15563.00"),
+            ("Card Payment", "Current", "2025-11-02 16:43:30", "2025-11-02 16:44:30",
+             "Unknown POS Merchant", "-100.00", "0.00", "HUF", "COMPLETED", "15463.00"),
+            ("Transfer", "Current", "2025-11-02 17:20:30", "2025-11-02 17:21:30",
+             "Lidl 0301 Budapest", "-5000.00", "0.00", "HUF", "COMPLETED", "10463.00"),
+        )
+        with source.open("w", encoding="utf-8", newline="") as stream:
+            csv.writer(stream).writerows((HEADER, *purchases))
+        preview = self.store.preview_statement(source, timezone="UTC", scope=REVOLUT_SCOPE, personal_consent=True)
+        self.store.commit_import(preview, confirmed=True)
+        view = await self.view(REVOLUT_SCOPE, date(2025, 11, 1), date(2025, 11, 3))
+        result = dashboard_projection(view, "HUF")
+        self.assertEqual([(category.name, category.amount_minor) for category in result.categories],
+                         [("Groceries", 398700), ("Transport", 45000), ("Uncategorized", 10000)])
+        self.assertEqual(result.confirmed_minor, 453700)
+        self.assertEqual([transaction_category(row) for row in result.transactions],
+                         ["Transfer", "Uncategorized", "Transport", "Groceries"])
+
     async def test_host_prefers_latest_personal_dates_and_discards_overtaken_sample(self):
         planned = []
         page = Mock(spec=ft.Page)
@@ -228,3 +252,7 @@ class FinanceDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(merchant_category("  LÍPÓTI   Pékség "), "Coffee & snacks")
         self.assertEqual(merchant_category("university BUFFET"), "Dining & takeaway")
         self.assertEqual(merchant_category("Lidl fuel station"), "Uncategorized")
+        self.assertEqual(merchant_category("KIFLI.HU BUDAPEST HUN"), "Groceries")
+        self.assertEqual(merchant_category("MÁV-START Zrt."), "Transport")
+        self.assertEqual(merchant_category("SQ *McDonald’s #120 Győr"), "Dining & takeaway")
+        self.assertEqual(merchant_category("NETFLIX.COM 1200"), "Subscriptions")

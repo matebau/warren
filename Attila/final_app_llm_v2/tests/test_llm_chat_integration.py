@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import sys
 import tempfile
 import unittest
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -149,6 +151,47 @@ class TestLlmChatIntegration(unittest.TestCase):
             merged = build_augmented_instruction("BASE", ctx)
             self.assertIn("BASE", merged)
             self.assertIn("Lidl", merged)
+
+    def test_receipt_items_stay_with_their_own_purchase_dates_on_followup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / "receipts"
+            directory.mkdir()
+            saved = [
+                {"date": "2026-12-05", "merchant": "Roni ABC", "total": 3987, "currency": "HUF", "items": [
+                    {"name": "Dreher Gold", "quantity": 4, "line_total": 1800},
+                    {"name": "DRS", "line_total": 200},
+                ]},
+                {"date": "2026-12-03", "merchant": "Lidl", "total": 2290, "currency": "HUF", "items": [
+                    {"name": "Dreher Meggy", "line_total": 500},
+                ]},
+                {"date": None, "merchant": "SPAR", "currency": "HUF", "items": [
+                    {"name": "Dreher Zero"},
+                ]},
+            ]
+            for idx, receipt in enumerate(saved):
+                (directory / f"receipt-20261206T120000Z-{idx}.json").write_text(
+                    json.dumps(receipt), encoding="utf-8",
+                )
+
+            context = build_personal_context_for_prompt(
+                root, "Pontosítsd az előző válaszod.", as_of=date(2026, 12, 6), persist_cache=False,
+            )
+            self.assertIn("218 purchases [sample data]", context)
+            self.assertIn("Receipt | 2026-12-05 | Roni ABC | 3987 HUF\n  - Dreher Gold ×4 | 1800 HUF", context)
+            self.assertIn("Receipt | 2026-12-03 | Lidl | 2290 HUF\n  - Dreher Meggy | 500 HUF", context)
+            self.assertIn("Receipt | unknown purchase date | SPAR | unknown receipt total\n  - Dreher Zero | unknown price", context)
+            self.assertNotIn("Receipt | 2026-12-06", context)
+
+            for query in ("Milyen sört vettem 2026. december 5-én?", "Tegnap vettem sört?"):
+                with self.subTest(query=query):
+                    context = build_personal_context_for_prompt(
+                        root, query, as_of=date(2026, 12, 6), persist_cache=False,
+                    )
+                    matches = context.split("Matched saved receipts", 1)[1]
+                    self.assertIn("Receipt | 2026-12-05 | Roni ABC | 3987 HUF\n  - Dreher Gold ×4 | 1800 HUF", matches)
+                    for unrelated in ("Dreher Meggy", "Dreher Zero", "DRS"):
+                        self.assertNotIn(unrelated, matches)
 
     def test_grounded_history_turns_are_preserved_for_followups(self) -> None:
         from types import SimpleNamespace

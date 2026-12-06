@@ -95,6 +95,7 @@ class AnalyticsSnapshot:
     monthly_totals: tuple[tuple[str, dict[str, float], int], ...] = ()
     top_merchants_all_time: tuple[tuple[str, float, int, str], ...] = ()
     finance_source: str = "none"
+    receipt_records: tuple[ReceiptRecord, ...] = ()
 
 
 def _day_spend(row: DailyPattern, currency: str) -> float:
@@ -399,11 +400,11 @@ def build_analytics_snapshot(
         (m, round(tot, 2), all_merch_cnt[(m, c)], c)
         for (m, c), tot in sorted(all_merch_sum.items(), key=lambda kv: kv[1], reverse=True)[:8]
     )
-    finance_date_range = (
-        (earliest_spend_day, latest_spend_day)
-        if (earliest_spend_day is not None and latest_spend_day is not None)
-        else None
-    )
+    finance_date_range = None
+    if outflows and finance_min_day is not None and finance_max_day is not None:
+        finance_date_range = (finance_min_day, finance_max_day)
+    elif receipt_days:
+        finance_date_range = (min(receipt_days), max(receipt_days))
 
     # Top merchants in last 30d
     cutoff_30 = ref_day - timedelta(days=29)
@@ -545,4 +546,5 @@ def build_analytics_snapshot(
         monthly_totals=monthly_totals,
         top_merchants_all_time=top_merchants_all_time,
         finance_source=finance_source,
+        receipt_records=tuple(receipts),
     )

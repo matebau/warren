@@ -17,7 +17,7 @@ from theme import ThemePalette, build_card, build_pill_button
 try:
     from finance_dashboard_model import (
         DEMO_END, DEMO_START, DEMO_TIMEZONE, DashboardProjection, dashboard_projection, format_money,
-        merchant_category, seed_sample,
+        seed_sample, transaction_category,
     )
     from finance_tracking import PaymentTracking
     from financial_ledger import DEMO_SCOPE, FinancialLedger, LedgerView, SourcePermissions, Transaction
@@ -129,6 +129,10 @@ class FinanceHostController:
         """Show the latest saved personal days after a successful import."""
         if self._ledger is not None:
             self._select_scope(REVOLUT_SCOPE, period="latest")
+
+    def statement_deleted(self) -> None:
+        if self._ledger is not None and self._scope == REVOLUT_SCOPE:
+            self._request_view()
 
     def _invalidate(self) -> None:
         self._revision += 1
@@ -432,8 +436,7 @@ class FinanceHostController:
         self._render()
 
     def _entry(self, item: Transaction, palette: ThemePalette) -> ft.Control:
-        category = (merchant_category(item.description) if item.classification == "card_purchase"
-                    else item.classification.replace("_", " ").capitalize())
+        category = transaction_category(item)
         markers = {"provisional": "Provisional", "ambiguous": "Needs review"}
         marker = markers.get(item.confidence)
         if marker is not None:

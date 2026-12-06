@@ -355,11 +355,20 @@ async def main(page: ft.Page) -> None:
     health_host = HealthHostController(
         page, storage_root, get_palette, is_android=android, on_back_home=_go_home
     )
+
+    def on_statement_deleted() -> None:
+        finance_host.statement_deleted()
+        if active_section == 0:
+            rebuild_home()
+        page.update()
+
     async def open_saved_revolut(_event=None) -> None:
         if statement_store is None:
             await open_saved_statements(_event)
             return
-        await open_revolut_history(page, statement_store, on_open_legacy=open_saved_statements)
+        await open_revolut_history(
+            page, statement_store, on_open_legacy=open_saved_statements, on_deleted=on_statement_deleted,
+        )
 
     finance_host = FinanceHostController(
         page, storage_root, file_picker, get_palette, is_android=android, on_open_import=_go_import,
@@ -480,6 +489,8 @@ async def main(page: ft.Page) -> None:
         status.color = current_palette.ink_muted
         page.drawer.bgcolor = current_palette.paper
         page.drawer.indicator_color = current_palette.nav_indicator
+        drawer_header.content = build_brand_title("", current_palette)
+        drawer_rule.color = current_palette.line
         primary_style = button_style(current_palette, "primary")
         outline_style = button_style(current_palette, "outline")
         subtle_style = button_style(current_palette, "subtle")
@@ -1261,16 +1272,18 @@ async def main(page: ft.Page) -> None:
         actions=[],
         bgcolor=current_palette.paper,
     )
+    drawer_header = ft.Container(
+        padding=ft.Padding.only(left=20, top=20, right=20, bottom=10),
+        content=build_brand_title("", current_palette),
+    )
+    drawer_rule = ft.Divider(height=1, color=current_palette.line)
     page.drawer = ft.NavigationDrawer(
         selected_index=0,
         bgcolor=current_palette.paper,
         indicator_color=current_palette.nav_indicator,
         controls=[
-            ft.Container(
-                padding=ft.Padding.only(left=20, top=20, right=20, bottom=10),
-                content=build_brand_title("", current_palette),
-            ),
-            ft.Divider(height=1, color=current_palette.line),
+            drawer_header,
+            drawer_rule,
             *[ft.NavigationDrawerDestination(icon=icon, label=label) for label, icon in SECTIONS],
         ],
         on_change=select_drawer_section,

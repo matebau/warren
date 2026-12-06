@@ -26,7 +26,7 @@ ERROR_MESSAGES = {
 
 async def choose_statement_timezone(page: ft.Page, *, suggested: str = "") -> str | None:
     result = asyncio.get_running_loop().create_future()
-    zone_field = ft.TextField(label="Statement timezone", hint_text="Example: Europe/Budapest", value=suggested)
+    zone_field = ft.TextField(label="Statement timezone", value=suggested or "Europe/Budapest")
 
     def dismissed(_event):
         if not result.done():
