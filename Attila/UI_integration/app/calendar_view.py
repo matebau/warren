@@ -284,7 +284,7 @@ def create_calendar_view(
         render_header()
 
         if cfg.use_device_calendar:
-            subtitle.value = f"Phone Calendar · {len(events)} events"
+            subtitle.value = f"{cfg.mode_label} · {len(events)} events"
         elif cfg.is_configured:
             subtitle.value = f"{cfg.mode_label} · {len(events)} events"
         elif events:

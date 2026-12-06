@@ -91,6 +91,53 @@ class TestCalendarIntegration(unittest.TestCase):
         with self.assertRaises(CalendarError):
             fetch_ics_events("bad-url")
 
+    def test_device_calendar_payload_filters_by_account_email_case_insensitively(self) -> None:
+        tz = local_tz()
+        t0 = int(datetime(2026, 12, 6, 9, 0, tzinfo=tz).timestamp() * 1000)
+        t1 = int(datetime(2026, 12, 6, 10, 0, tzinfo=tz).timestamp() * 1000)
+        payload = {
+            "status": "ok",
+            "calendars": ["attila@gmail.com", "work@company.hu"],
+            "events": [
+                {
+                    "id": "1",
+                    "title": "Personal event",
+                    "start_ms": t0,
+                    "end_ms": t1,
+                    "is_all_day": False,
+                    "calendar_name": "Primary",
+                    "account_name": "attila@gmail.com",
+                },
+                {
+                    "id": "2",
+                    "title": "Work standup",
+                    "start_ms": t0,
+                    "end_ms": t1,
+                    "is_all_day": False,
+                    "calendar_name": "work@company.hu",
+                    "account_name": "work@company.hu",
+                },
+            ],
+        }
+        # 1) Unfiltered returns both (aggregated mode)
+        all_events, _ = parse_device_calendar_payload(payload, tz=tz)
+        self.assertEqual(len(all_events), 2)
+
+        # 2) Email-filtered returns only matching account (case-insensitive)
+        only_attila, _ = parse_device_calendar_payload(payload, account_email="ATTILA@GMAIL.COM", tz=tz)
+        self.assertEqual([e.title for e in only_attila], ["Personal event"])
+
+        # 3) Non-matching email returns empty list
+        none_matched, _ = parse_device_calendar_payload(payload, account_email="other@example.com", tz=tz)
+        self.assertEqual(none_matched, [])
+
+        # 4) CalendarConfig mode_label reflects email filter
+        self.assertEqual(
+            CalendarConfig(use_device_calendar=True, email="attila@gmail.com").mode_label,
+            "Phone calendar (attila@gmail.com)",
+        )
+        self.assertEqual(CalendarConfig(use_device_calendar=True).mode_label, "Phone calendar")
+
 
 if __name__ == "__main__":
     unittest.main()

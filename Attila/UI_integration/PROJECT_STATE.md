@@ -17,6 +17,12 @@ The Finance tab shows statement-backed spending in separate sample and personal 
 
 See [Finance demo handoff](FINANCE_DEMO_HANDOFF.md) for reproduction, expected totals, APK verification and test results.
 
+## Android integration of the final feature branches
+
+The `codex/android-final-integration` branch combines the Finance dashboard and Revolut CSV import, background receipt scans, and the optional Calendar email filter. Finance keeps statement import local and preserves access to prior saved statements. The phone copy uses its own package because its original Warren installation has a different signing certificate.
+
+See the [integration change log](../../docs/changes/2026-12-06-a-final-android-integration.md) for branch tips, build details and verification.
+
 ## Sprint Progress Board
 
 | Sprint | Scope | Status | Lead Agent(s) | Verification |
