@@ -172,7 +172,7 @@ internal class CaptureRuntime private constructor(context: Context) {
         }
         val generation = random.nextLong().ushr(1).coerceAtLeast(1L)
         val window = PilotWindow(
-            sources, generation, System.currentTimeMillis(), SystemClock.elapsedRealtime() + PILOT_WINDOW_MS,
+            sources, generation, System.currentTimeMillis(), Long.MAX_VALUE,
         )
         pilot = Pilot(window)
         NativeReply(envelope("ok"))

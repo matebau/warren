@@ -22,7 +22,7 @@ dev = ["flet-cli==1.1.4", "flet-desktop==1.1.4"]
 [tool.flet]
 product = "Warren"
 org = "com.warren"
-build_number = 14
+build_number = 15
 
 [tool.flet.app]
 path = "."

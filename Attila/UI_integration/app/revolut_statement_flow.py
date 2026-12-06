@@ -53,8 +53,8 @@ async def choose_statement_timezone(page: ft.Page, *, suggested: str = "") -> st
     page.show_dialog(ft.AlertDialog(
         title=ft.Text("Revolut CSV settings"),
         content=ft.Column([
-            ft.Text("Choose the timezone used in the export. Import only statements for the same Revolut account. "
-                    "Warren processes the file on this device and stores the transactions in local SQLite."),
+            ft.Text("Choose an English Revolut CSV. Use the same account and timezone for each import. "
+                    "Warren processes and saves the transactions on this device."),
             zone_field,
         ], tight=True),
         actions=[ft.TextButton("Cancel", on_click=cancel), ft.FilledButton("Choose CSV", on_click=confirm)],

@@ -95,7 +95,7 @@ class TestReceiptImports(unittest.IsolatedAsyncioTestCase):
                 root = page.add.call_args.args[0]
                 await page.drawer.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=1)))
                 import_view = root.content
-                upload = next(control for control in descendants(import_view) if getattr(control, "content", None) == "Upload receipt")
+                upload = next(control for control in descendants(import_view) if getattr(control, "content", None) == "Choose photo")
                 await upload.on_click(None)
                 self.assertFalse(picker.pick_files.call_args.kwargs["with_data"])
                 self.assertEqual(page.views[-1].route, "/review")

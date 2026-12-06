@@ -20,7 +20,8 @@ _NATIVE_ERRORS = (RuntimeError, ValueError, TimeoutError, TypeError, OSError)
 _START_DISCLOSURE = (
     "Android notification access covers all app notifications. Warren checks only supported purchase "
     "notifications from Google Wallet and Revolut and processes them on this device. Delivery may be incomplete "
-    "and purchase recognition is still being verified. This session lasts up to 15 minutes."
+    "and purchase recognition is still being verified. While the listener is running, tracking continues "
+    "until you turn it off here or revoke Android access."
 )
 
 
@@ -160,7 +161,7 @@ class PaymentTracking:
         elif self._busy:
             label = "Checking tracking…"
         elif on:
-            label = "Tracking on · up to 15 min"
+            label = "Tracking on"
         elif unknown or self._start_unconfirmed:
             label = "Tracking status unavailable."
         elif active:

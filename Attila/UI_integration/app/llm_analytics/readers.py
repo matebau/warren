@@ -27,7 +27,7 @@ class FinanceTx:
     @property
     def is_completed_outflow(self) -> bool:
         st = self.status.strip().lower()
-        if self.classification != "card_purchase" or st != "completed":
+        if self.classification not in {"card_purchase", "card", "statement"} or st != "completed":
             return False
         return self.signed_minor < 0 or self.direction.strip().lower() in {"out", "debit", "outflow"}
 
@@ -129,14 +129,37 @@ def _parse_iso_dt(raw: str | None) -> datetime | None:
 
 
 def _open_readonly(path: Path) -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=2.0)
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2.0)
 
 
-def load_finance_observations(storage_root: Path) -> list[FinanceTx]:
-    """Read personal Revolut observations separately from the fictional ledger."""
-    db_path = storage_root / "finance-statements" / "revolut-statement-personal-v1.sqlite3"
-    if not db_path.is_file():
+def _list_finance_dbs(storage_root: Path) -> list[Path]:
+    finance_dir = storage_root / "finance-statements"
+    if not finance_dir.is_dir():
         return []
+    ordered: list[Path] = []
+    seen: set[Path] = set()
+    preferred = [
+        finance_dir / "revolut-statement-personal-v1.sqlite3",
+        finance_dir / "personal-revolut-v1.sqlite3",
+        finance_dir / "revolut-statement-synthetic-v1.sqlite3",
+        finance_dir / "demo-statement-v1.sqlite3",
+    ]
+    for candidate in preferred:
+        if candidate.is_file():
+            resolved = candidate.resolve()
+            if resolved not in seen:
+                ordered.append(candidate)
+                seen.add(resolved)
+    for candidate in sorted(finance_dir.glob("*.sqlite3")):
+        if candidate.is_file():
+            resolved = candidate.resolve()
+            if resolved not in seen:
+                ordered.append(candidate)
+                seen.add(resolved)
+    return ordered
+
+
+def _read_finance_db(db_path: Path) -> list[FinanceTx]:
     rows: list[FinanceTx] = []
     try:
         with closing(_open_readonly(db_path)) as db:
@@ -173,6 +196,65 @@ def load_finance_observations(storage_root: Path) -> list[FinanceTx]:
     except (OSError, sqlite3.Error):
         return []
     return rows
+
+
+def _read_legacy_json_statements(storage_root: Path) -> list[FinanceTx]:
+    """Also read any legacy JSON statements saved under statements/*.json."""
+    stmt_dir = storage_root / "statements"
+    if not stmt_dir.is_dir():
+        return []
+    rows: list[FinanceTx] = []
+    for path in sorted(stmt_dir.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or data.get("is_sample"):
+                continue
+        except (OSError, ValueError):
+            continue
+        for raw_tx in data.get("transactions") or []:
+            if not isinstance(raw_tx, dict):
+                continue
+            d = _parse_iso_date(raw_tx.get("date"))
+            if d is None or raw_tx.get("amount") is None:
+                continue
+            try:
+                amt = float(raw_tx["amount"])
+            except (TypeError, ValueError):
+                continue
+            signed_minor = int(round(amt * 100))
+            rows.append(
+                FinanceTx(
+                    day=d,
+                    started_local=d.isoformat(),
+                    merchant=str(raw_tx.get("description") or "Unknown merchant").strip() or "Unknown merchant",
+                    amount_major=abs(amt),
+                    signed_minor=signed_minor,
+                    fee_minor=0,
+                    currency=str(raw_tx.get("currency") or "HUF").upper(),
+                    classification="statement",
+                    direction="out" if signed_minor < 0 else "in",
+                    status="completed",
+                )
+            )
+    return rows
+
+
+def load_finance_observations(storage_root: Path, *, include_sample: bool = True) -> list[FinanceTx]:
+    """Read transactions across ALL finance SQLite stores (personal + synthetic fallback) & legacy JSON."""
+    for db_path in _list_finance_dbs(storage_root):
+        if "personal" in db_path.stem.lower():
+            rows = _read_finance_db(db_path)
+            if rows:
+                return rows
+    legacy = _read_legacy_json_statements(storage_root)
+    if legacy or not include_sample:
+        return legacy
+    for db_path in _list_finance_dbs(storage_root):
+        if any(label in db_path.stem.lower() for label in ("synthetic", "demo")):
+            rows = _read_finance_db(db_path)
+            if rows:
+                return rows
+    return []
 
 
 def load_receipts(storage_root: Path) -> list[ReceiptRecord]:

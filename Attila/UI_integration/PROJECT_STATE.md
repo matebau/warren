@@ -29,6 +29,12 @@ The integrated APK includes LLM Data v2's on-device Home analytics, Chat prompt 
 
 See the [LLM Data v2 integration change log](../../docs/changes/2026-12-06-a-warren-integrated-llm-v2.md) for branch provenance and phone verification.
 
+## Warren Integrated with final-clean
+
+Build 15 brings over the simplified Android UI, official launcher icon, and full-history personal statement analytics. My Data remains opt-in with private follow-ups excluded while sharing is off. Payment tracking now has no 15-minute timer while the listener is running, following the user's explicit approval. It still requires in-app consent and Android notification access.
+
+See the [final-clean integration change log](../../docs/changes/2026-12-06-a-warren-integrated-final-clean.md) for the source commit and verification.
+
 ## Sprint Progress Board
 
 | Sprint | Scope | Status | Lead Agent(s) | Verification |

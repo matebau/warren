@@ -143,20 +143,26 @@ class FinanceDashboardTests(unittest.IsolatedAsyncioTestCase):
         page.run_task.side_effect = lambda callback, *args: planned.append((callback, args))
         mode = "light"
 
-        async def open_import():
-            pass
+        open_import = AsyncMock()
 
         host = FinanceHostController(
             page, self.root, Mock(spec=ft.FilePicker), lambda: palette_for(mode),
             is_android=False, on_open_import=open_import, statement_store=self.store,
         )
 
+        def walk(control):
+            yield control
+            children = (getattr(control, "content", None), getattr(control, "title", None), *getattr(control, "controls", ()))
+            for child in children:
+                if isinstance(child, ft.Control):
+                    yield from walk(child)
+
         def texts(control):
-            if isinstance(control, ft.Text):
-                yield control.value
-            for value in (getattr(control, "content", None), *getattr(control, "controls", ())):
-                if isinstance(value, ft.Control):
-                    yield from texts(value)
+            for item in walk(control):
+                if isinstance(item, ft.Text):
+                    yield item.value
+                if isinstance(getattr(item, "content", None), str):
+                    yield item.content
 
         initial_started = asyncio.Event()
         release = asyncio.Event()
@@ -170,6 +176,22 @@ class FinanceDashboardTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(host._ledger, "read_view", side_effect=delayed_read):
             await host.open_view()
+            callback, args = planned.pop(0)
+            await callback(*args)
+            self.assertEqual(host._view.scope, REVOLUT_SCOPE)
+            initial_text = tuple(texts(host.control))
+            self.assertIn("My spending", initial_text)
+            self.assertIn("No statements yet", initial_text)
+            self.assertIn("Import statement", initial_text)
+            self.assertNotIn("Sample data", initial_text)
+            import_button = next(item for item in walk(host.control) if isinstance(item, ft.FilledButton))
+            await import_button.on_click(None)
+            open_import.assert_awaited_once_with()
+
+            sources = host.control.controls[0].controls[0]
+            sample = next(item for item in sources.items if item.content == "Sample data")
+            await sample.on_click(None)
+            self.assertIn("Sample data", tuple(texts(host.control)))
             callback, args = planned.pop(0)
             sample_task = asyncio.create_task(callback(*args))
             try:
@@ -191,7 +213,10 @@ class FinanceDashboardTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(host._view.scope, REVOLUT_SCOPE)
         self.assertEqual(host._view.end_date, date(2025, 11, 3))
-        self.assertIn("4.50 EUR", tuple(texts(host.control)))
+        personal_text = tuple(texts(host.control))
+        self.assertIn("4.50 EUR", personal_text)
+        self.assertIn("Sun, 02 Nov", personal_text)
+        self.assertLess(personal_text.index("Spending breakdown"), personal_text.index("Data sources"))
         mode = "dark"
         host._select_chart("categories")
         host.apply_theme()

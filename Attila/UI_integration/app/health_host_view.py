@@ -10,16 +10,17 @@ from typing import Any
 import flet as ft
 
 from calendar_sync import local_tz
-from theme import ThemePalette, build_badge, build_card, build_pill_button
+from theme import ThemePalette, build_card, build_pill_button
 
 try:
     from warren_health_connect import HealthConnect, SourceMode
-    from warren_health_connect.health_view import FixtureCoverage, create_health_view
+    from warren_health_connect.health_view import FixtureCoverage, HealthPalette, create_health_view
     from warren_health_connect.longitudinal import HistoryRepository, LongitudinalHealth
 except ImportError:
     HealthConnect = None  # type: ignore[assignment,misc]
     SourceMode = None  # type: ignore[assignment,misc]
     FixtureCoverage = None  # type: ignore[assignment,misc]
+    HealthPalette = None  # type: ignore[assignment,misc]
     create_health_view = None  # type: ignore[assignment]
     HistoryRepository = None  # type: ignore[assignment,misc]
     LongitudinalHealth = None  # type: ignore[assignment,misc]
@@ -56,10 +57,9 @@ class HealthHostController:
             self._history = LongitudinalHealth(self._connector, repo, source_mode=self._mode)
             self._fixture = FixtureCoverage(datetime(2026, 12, 5, 19, tzinfo=local_tz()))
 
-        self._header_slot = ft.Container()
-        self._body_slot = ft.Column(expand=True, spacing=10)
+        self._body_slot = ft.Column(expand=True, spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self.control = ft.Column(
-            [self._header_slot, self._body_slot],
+            [self._body_slot],
             expand=True,
             spacing=10,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
@@ -76,34 +76,17 @@ class HealthHostController:
         return "Android only", "Connect on phone"
 
     def apply_theme(self) -> None:
-        pal = self._get_palette()
-        badge_text = "Health Connect" if self.is_native_ready else "Desktop preview"
-        badge_tone = "teal" if self.is_native_ready else "outline"
-        self._header_slot.content = build_card(
-            ft.Column(
-                [
-                    ft.Row(
-                        [
-                            ft.Text("Health Data", size=16, weight=ft.FontWeight.W_800, color=pal.ink, expand=True),
-                            build_badge(badge_text, pal, tone=badge_tone),
-                        ],
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    ),
-                    ft.Text(
-                        "Steps, Sleep sessions, and Exercise from Android Health Connect (read-only, stored locally).",
-                        size=12,
-                        color=pal.ink_muted,
-                    ),
-                ],
-                spacing=4,
-                tight=True,
-            ),
-            pal,
-            padding=14,
-            radius=16,
-        )
         if self._mounted_view is None:
             self._render_fallback()
+        else:
+            self._mounted_view.apply_theme()
+
+    def _health_palette(self) -> HealthPalette:
+        pal = self._get_palette()
+        return HealthPalette(
+            surface=pal.paper_tint, text=pal.ink, muted=pal.ink_muted, border=pal.line,
+            accent=pal.intaglio, on_accent=pal.on_intaglio, error=pal.danger,
+        )
 
     def _render_fallback(self) -> None:
         pal = self._get_palette()
@@ -111,23 +94,12 @@ class HealthHostController:
         async def _go_home(_e) -> None:
             await self._on_back_home()
 
-        if self.is_native_ready:
-            msg = "Loading Health Connect view..."
-        else:
-            msg = (
-                "Health Connect reads Steps, Sleep, and Exercise directly on Android 9+ phones. "
-                "Install the Warren Android APK to grant read-only Health Connect permissions."
-            )
         self._body_slot.controls = [
-            build_card(
+            ft.ProgressBar() if self.is_native_ready else build_card(
                 ft.Column(
                     [
-                        ft.Icon(ft.Icons.MONITOR_HEART_OUTLINED, size=36, color=pal.teal),
-                        ft.Text("On-Device Health Connect", size=16, weight=ft.FontWeight.W_700, color=pal.ink),
-                        ft.Text(msg, size=13, color=pal.ink_muted),
-                        ft.Row(
-                            [build_pill_button("Back to Home", pal, variant="outline", on_click=_go_home, expand=True)]
-                        ),
+                        ft.Text("Health Connect is available on Android", weight=ft.FontWeight.W_700, color=pal.ink),
+                        build_pill_button("Back to Home", pal, variant="subtle", on_click=_go_home),
                     ],
                     spacing=10,
                     tight=True,
@@ -153,7 +125,8 @@ class HealthHostController:
                 self._history,
                 source_mode=self._mode,
                 fixture=self._fixture,
-                on_back=self._on_back_home,
+                embedded=True,
+                get_palette=self._health_palette,
             )
             self._body_slot.controls = [self._mounted_view.control]
             await self._mounted_view.mount()

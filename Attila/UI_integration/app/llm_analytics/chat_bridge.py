@@ -33,6 +33,7 @@ def build_personal_context_for_prompt(
         return ""
     snapshot = build_analytics_snapshot(
         storage_root, as_of=as_of, persist_cache=persist_cache, health_by_day=health_by_day,
+        include_sample=False,
     )
     return build_llm_briefing(snapshot, user_prompt=user_prompt, storage_root=storage_root)
 

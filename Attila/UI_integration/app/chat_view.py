@@ -15,16 +15,15 @@ try:
 except ImportError:
     ftg = None  # type: ignore[assignment]
 
-from gemini_models import DEFAULT_CHAT_MODEL, GeminiModel, model_label
+from gemini_models import DEFAULT_CHAT_MODEL, GeminiModel
 from llm_analytics.chat_bridge import build_personal_context_for_prompt
-from theme import LIGHT_PALETTE, ThemePalette, build_badge, build_card, build_pill_button
+from theme import LIGHT_PALETTE, ThemePalette, build_card, build_pill_button
 from warren_chat import STARTER_PROMPTS, ChatError, ChatMessage, ChatReply, ChatStore, ask_gemini, chat_title
 
 
-ANALYZE_TEMPLATE = (
-    "Analyze my habits over the {period}. Give me 3 brief insights based on my spending, "
-    "schedule, and health data, then ask if I would like to discuss any of them further."
-)
+ANALYZE_LABEL = "Analyze my habits"
+ANALYZE_PROMPT = dict(STARTER_PROMPTS)[ANALYZE_LABEL]
+NEARBY_QUERY = re.compile(r"\bnear me\b", re.IGNORECASE)
 
 
 def create_chat_view(
@@ -38,7 +37,7 @@ def create_chat_view(
     get_health_days: Callable[[], Awaitable[dict]] | None = None,
 ) -> tuple[ft.Column, ft.Container, list[ft.Control], Callable[..., None]]:
     chat_id: int | None = None
-    title = ft.Text("Warren Chat", size=15, weight=ft.FontWeight.W_800, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+    title = ft.Text("Warren Chat", size=19, weight=ft.FontWeight.W_700, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     messages: list[ChatMessage] = []
     live_replies: dict[int, ChatReply] = {}
     location: str | None = None
@@ -59,7 +58,7 @@ def create_chat_view(
         min_lines=1,
         max_lines=4,
         shift_enter=True,
-        border_radius=20,
+        border_radius=14,
     )
     compact_link_style = ft.ButtonStyle(
         padding=ft.Padding.symmetric(horizontal=8),
@@ -69,16 +68,18 @@ def create_chat_view(
     def message_card(message: ChatMessage) -> ft.Container:
         pal = get_palette()
         user = message.role == "user"
-        text_color = pal.on_intaglio if user else pal.ink
-        role_color = pal.lime if user else pal.intaglio
-        body = (
-            ft.Text(message.text, selectable=True, color=text_color)
-            if user
-            else ft.Markdown(message.text, selectable=True, extension_set=ft.MarkdownExtensionSet.GITHUB_WEB)
-        )
+        if user:
+            return ft.Container(
+                content=ft.Text(message.text, selectable=True, size=15, color=pal.ink),
+                margin=ft.Padding.only(left=24),
+                padding=12,
+                border_radius=14,
+                bgcolor=pal.nav_indicator,
+            )
+
         content: list[ft.Control] = [
-            ft.Text("YOU" if user else "WARREN", size=10, weight=ft.FontWeight.W_800, color=role_color),
-            body,
+            ft.Text("Warren", size=12, weight=ft.FontWeight.W_700, color=pal.ink_muted),
+            ft.Markdown(message.text, selectable=True, extension_set=ft.MarkdownExtensionSet.GITHUB_WEB),
         ]
         reply = live_replies.get(message.id)
         if reply and reply.sources:
@@ -97,42 +98,32 @@ def create_chat_view(
             )
             content.append(
                 ft.Row(
-                    [ft.OutlinedButton(link.title, url=link.url, style=compact_link_style) for link in reply.suggestions],
+                    [ft.TextButton(link.title, url=link.url, style=compact_link_style) for link in reply.suggestions],
                     spacing=4,
                     run_spacing=2,
                     wrap=True,
                 )
             )
         return ft.Container(
-            content=ft.Column(content, spacing=4, tight=True),
-            padding=14,
-            border_radius=16,
-            bgcolor=pal.intaglio if user else pal.paper_tint,
-            border=None if user else ft.Border.all(1, pal.line),
+            content=ft.Column(content, spacing=6, tight=True),
+            padding=12,
+            border_radius=14,
+            bgcolor=pal.paper_tint,
         )
 
     def thinking_bubble() -> ft.Container:
         pal = get_palette()
-        label = "Reading your data & thinking…" if (use_my_data and storage_root is not None) else "Thinking…"
         return ft.Container(
             bgcolor=pal.paper_tint,
-            border=ft.Border.all(1, pal.line),
-            border_radius=16,
-            padding=14,
-            content=ft.Column(
+            border_radius=14,
+            padding=12,
+            content=ft.Row(
                 [
-                    ft.Text("WARREN", size=10, weight=ft.FontWeight.W_800, color=pal.intaglio),
-                    ft.Row(
-                        [
-                            ft.ProgressRing(width=16, height=16, stroke_width=2, color=pal.intaglio),
-                            ft.Text(label, size=13, color=pal.ink_muted, expand=True),
-                        ],
-                        spacing=10,
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    ),
+                    ft.ProgressRing(width=16, height=16, stroke_width=2, color=pal.intaglio),
+                    ft.Text("Warren is thinking…", size=13, color=pal.ink_muted, expand=True),
                 ],
-                spacing=6,
-                tight=True,
+                spacing=10,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
         )
 
@@ -146,29 +137,23 @@ def create_chat_view(
             return
         thread.controls = [
             ft.Container(
-                bgcolor=pal.paper_tint,
-                border=ft.Border.all(1, pal.line),
-                border_radius=18,
-                padding=20,
-                content=ft.Column(
-                    [
-                        build_badge("WARREN AI", pal, tone="lime"),
-                        ft.Text("Ask Warren anything", size=17, weight=ft.FontWeight.W_800, color=pal.ink),
-                        ft.Text(
-                            "Compare product prices, look for local deals, or ask money & planning questions. "
-                            "Tap the sparkle icon below for quick prompts.",
-                            size=13,
-                            color=pal.ink_muted,
-                        ),
-                    ],
-                    spacing=8,
-                    tight=True,
-                ),
+                padding=ft.Padding.only(top=24, left=12, right=12),
+                content=ft.Text("What would you like to ask?", size=21, weight=ft.FontWeight.W_700, color=pal.ink),
             )
         ]
 
     def selected_model() -> str:
         return model_override or DEFAULT_CHAT_MODEL
+
+    def refresh_location() -> None:
+        location_text.value = location_label or "Add location"
+        location_button.visible = bool(location or NEARBY_QUERY.search(composer.value or ""))
+
+    async def on_draft_change(_event) -> None:
+        was_visible = location_button.visible
+        refresh_location()
+        if location_button.visible != was_visible:
+            page.update()
 
     def refresh_model(*, reset_selection: bool = False) -> None:
         nonlocal model_override
@@ -176,22 +161,23 @@ def create_chat_view(
         if reset_selection:
             model_override = None
         title.color = pal.ink
-        model_text.value = model_label(selected_model())
-        model_text.color = pal.ink_muted
-        can_select_model = get_available_models is not None
-        model_arrow.visible = can_select_model
-        model_arrow.color = pal.intaglio
-        header.on_click = choose_model if can_select_model and not busy else None
-        header.tooltip = "Choose chat model" if can_select_model else None
+        new_button.icon_color = pal.ink
+        overflow.icon_color = pal.ink
+        overflow.bgcolor = pal.paper
         send_button.icon_color = pal.intaglio
-        shortcuts.icon_color = pal.intaglio
         status.color = pal.ink_muted
         composer.bgcolor = pal.paper_tint
         composer.border_color = pal.line
 
-        location_text.value = location_label or "Add location"
-        data_pill_slot.visible = storage_root is not None
-        render_data_pill()
+        refresh_location()
+        my_data_button.content = "My Data on" if use_my_data else "My Data off"
+        my_data_button.style = ft.ButtonStyle(
+            color=pal.ink if use_my_data else pal.ink_muted,
+            bgcolor=pal.nav_indicator if use_my_data else None,
+        )
+        data_scope.visible = use_my_data
+        data_scope.color = pal.ink_muted
+        shortcuts.content = "Hide prompts" if show_quick_tray else "Prompts"
         render_quick_tray()
         render_thread()
 
@@ -199,12 +185,29 @@ def create_chat_view(
         status.value = message
         status.visible = bool(message)
         refresh_model(reset_selection=reset_model)
-        for control in (composer, send_button, location_button, new_button, history_button, shortcuts):
+        for control in (composer, send_button, location_button, new_button, overflow, shortcuts, my_data_button):
             control.disabled = busy
         page.update()
 
     async def close_dialog(_event) -> None:
         page.pop_dialog()
+
+    async def show_data_details(_event) -> None:
+        page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text("My Data"),
+                content=ft.Container(
+                    width=340,
+                    content=ft.Text(
+                        "When My Data is on, Warren can send spending, receipt, calendar and health details "
+                        "from this device to Gemini with each message. Turn it off to stop sharing new device data. "
+                        "While sharing is off, Warren excludes earlier personal turns from requests."
+                    ),
+                ),
+                actions=[ft.TextButton("Close", on_click=close_dialog)],
+                scrollable=True,
+            )
+        )
 
     async def choose_model(_event) -> None:
         if busy or get_available_models is None:
@@ -270,9 +273,9 @@ def create_chat_view(
     async def choose_location(_event, *, offer_skip: bool = False) -> None:
         pal = get_palette()
         city = ft.TextField(
-            label="Search city or area",
-            hint_text="e.g. Budapest",
-            prefix_icon=ft.Icons.SEARCH,
+            label="City or area",
+            hint_text="Budapest",
+            prefix_icon=ft.Icons.LOCATION_ON_OUTLINED,
             max_length=100,
             border_radius=12,
             value=location_label if location == location_label else "",
@@ -319,7 +322,7 @@ def create_chat_view(
             if locating or not active:
                 return
             if page.platform != ft.PagePlatform.ANDROID or ftg is None:
-                note.value = "Device GPS is available on Android. Search a city below."
+                note.value = "Enter a city or area below."
                 note.visible = True
                 page.update()
                 return
@@ -335,7 +338,7 @@ def create_chat_view(
                     ftg.GeolocatorPermissionStatus.WHILE_IN_USE,
                     ftg.GeolocatorPermissionStatus.ALWAYS,
                 }:
-                    note.value = "Location access denied. Search a city below."
+                    note.value = "Location access denied. Enter a city or area below."
                     return
                 position = await geo.get_current_position(
                     ftg.GeolocatorAndroidConfiguration(
@@ -345,7 +348,7 @@ def create_chat_view(
                 )
                 set_location(f"{position.latitude:.2f}, {position.longitude:.2f}", "Device location")
             except Exception:
-                note.value = "Could not get device location. Search a city below."
+                note.value = "Could not get device location. Enter a city or area below."
             finally:
                 locating = False
                 locate_button.disabled = set_button.disabled = False
@@ -360,10 +363,12 @@ def create_chat_view(
             height=42,
             on_click=locate,
             expand=True,
+            visible=page.platform == ft.PagePlatform.ANDROID and ftg is not None,
         )
         set_button = build_pill_button("Set", pal, variant="primary", height=40, on_click=confirm_location)
         controls: list[ft.Control] = [
-            ft.Row([locate_button]),
+            ft.Text("Warren shares this location with Gemini for local results.", size=12, color=pal.ink_muted),
+            ft.Row([locate_button], visible=locate_button.visible),
             city,
             note,
         ]
@@ -386,7 +391,7 @@ def create_chat_view(
     def show_chat(selected_id: int | None, selected_title: str, loaded: list[ChatMessage]) -> None:
         nonlocal chat_id, messages, location, location_label
         chat_id, messages = selected_id, loaded
-        title.value = selected_title
+        title.value = chat_title(selected_title)
         location, location_label = None, ""
         composer.value = ""
         update(reset_model=True)
@@ -422,7 +427,7 @@ def create_chat_view(
                         busy = False
                         update(status.value or "")
 
-                tiles.append(ft.ListTile(title=ft.Text(entry_title), on_click=select))
+                tiles.append(ft.ListTile(title=ft.Text(chat_title(entry_title)), on_click=select))
             page.show_dialog(
                 ft.AlertDialog(
                     title=ft.Text("Chat history"),
@@ -455,10 +460,12 @@ def create_chat_view(
         if not key:
             update("Save a Gemini API key in Profile to send messages.")
             return
-        if ask_for_location and not location and re.search(r"\bnear me\b", prompt, re.IGNORECASE):
+        if ask_for_location and not location and NEARBY_QUERY.search(prompt):
             await choose_location(event, offer_skip=True)
             return
         model = selected_model()
+        request_location = location
+        include_personal_data = use_my_data and storage_root is not None
 
         busy = True
         show_quick_tray = False
@@ -466,13 +473,13 @@ def create_chat_view(
         pending_msg = ChatMessage(0, "user", prompt)
         messages.append(pending_msg)
         composer.value = ""
-        update("Reading your data & asking Warren…" if (use_my_data and storage_root is not None) else "Working on your message…")
+        update()
         status_text = ""
         try:
             first_turn = chat_id is None
-            history_before = [message for message in messages[:-1] if use_my_data or not message.personal]
+            history_before = [message for message in messages[:-1] if include_personal_data or not message.personal]
             personal_context = ""
-            if use_my_data and storage_root is not None:
+            if include_personal_data:
                 health_days = await get_health_days() if get_health_days is not None else None
                 personal_context = await asyncio.to_thread(
                     build_personal_context_for_prompt,
@@ -486,7 +493,7 @@ def create_chat_view(
                 prompt,
                 history_before,
                 api_key=key,
-                location=location,
+                location=request_location,
                 model=model,
                 personal_context=personal_context,
             )
@@ -561,12 +568,6 @@ def create_chat_view(
             show_analyze_periods = False
         update()
 
-    async def close_quick_tray(_event) -> None:
-        nonlocal show_quick_tray, show_analyze_periods
-        show_quick_tray = False
-        show_analyze_periods = False
-        update()
-
     def _fill_starter(prompt_text: str):
         async def _handler(_event) -> None:
             nonlocal show_quick_tray, show_analyze_periods
@@ -591,28 +592,14 @@ def create_chat_view(
             nonlocal show_quick_tray, show_analyze_periods
             if busy:
                 return
-            composer.value = ANALYZE_TEMPLATE.format(period=period_label)
+            composer.value = ANALYZE_PROMPT.replace("[time period]", period_label)
             show_quick_tray = False
             show_analyze_periods = False
-            update()
+            update("Turn on My Data to include your local records." if not use_my_data else "")
 
         return _handler
 
-    data_pill_slot = ft.Container(visible=storage_root is not None)
     quick_tray_slot = ft.Container(visible=False)
-
-    def render_data_pill() -> None:
-        pal = get_palette()
-        if storage_root is None:
-            data_pill_slot.content = None
-            return
-        pill = build_badge(
-            "My Data: ON" if use_my_data else "My Data: OFF",
-            pal,
-            tone="teal" if use_my_data else "outline",
-        )
-        pill.on_click = toggle_my_data
-        data_pill_slot.content = pill
 
     def render_quick_tray() -> None:
         pal = get_palette()
@@ -620,76 +607,25 @@ def create_chat_view(
         if not show_quick_tray:
             quick_tray_slot.content = None
             return
-        prompt_pills: list[ft.Control] = []
+        prompt_buttons: list[ft.Control] = []
         for label, prompt_text in STARTER_PROMPTS:
-            if label == "Analyze me":
-                prompt_pills.append(
-                    build_pill_button(
-                        "Analyze me",
-                        pal,
-                        icon=ft.Icons.INSIGHTS,
-                        variant="lime",
-                        height=36,
-                        on_click=_open_analyze_periods,
-                    )
-                )
-            else:
-                prompt_pills.append(
-                    build_pill_button(
-                        label,
-                        pal,
-                        variant="outline",
-                        height=36,
-                        on_click=_fill_starter(prompt_text),
-                    )
-                )
-        tray_rows: list[ft.Control] = [
-            ft.Row(
-                [
-                    ft.Text("QUICK PROMPTS", size=11, weight=ft.FontWeight.W_800, color=pal.ink_muted, expand=True),
-                    ft.IconButton(
-                        ft.Icons.CLOSE,
-                        icon_size=18,
-                        icon_color=pal.ink_muted,
-                        tooltip="Close",
-                        on_click=close_quick_tray,
-                    ),
-                ],
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            ),
-            ft.Row(prompt_pills, wrap=True, spacing=8, run_spacing=8),
-        ]
+            if label == ANALYZE_LABEL and storage_root is None:
+                continue
+            handler = _open_analyze_periods if label == ANALYZE_LABEL else _fill_starter(prompt_text)
+            prompt_buttons.append(ft.TextButton(label, on_click=handler))
+        tray_rows: list[ft.Control] = [ft.Row(prompt_buttons, wrap=True, spacing=6, run_spacing=6)]
         if show_analyze_periods:
             tray_rows.extend(
                 [
                     ft.Divider(height=1, color=pal.line),
-                    ft.Text("Choose time period for habit analysis:", size=12, color=pal.ink_muted),
                     ft.Row(
                         [
-                            build_pill_button(
-                                "Last 7 days",
-                                pal,
-                                variant="primary",
-                                height=34,
-                                on_click=_fill_analyze_period("last 7 days"),
-                            ),
-                            build_pill_button(
-                                "Last 30 days",
-                                pal,
-                                variant="primary",
-                                height=34,
-                                on_click=_fill_analyze_period("last 30 days"),
-                            ),
-                            build_pill_button(
-                                "Custom period",
-                                pal,
-                                variant="outline",
-                                height=34,
-                                on_click=_fill_analyze_period("[time period]"),
-                            ),
+                            ft.TextButton("Last 7 days", on_click=_fill_analyze_period("last 7 days")),
+                            ft.TextButton("Last 30 days", on_click=_fill_analyze_period("last 30 days")),
+                            ft.TextButton("Custom period", on_click=_fill_analyze_period("[time period]")),
                         ],
                         wrap=True,
-                        spacing=8,
+                        spacing=6,
                         run_spacing=6,
                     ),
                 ]
@@ -697,30 +633,29 @@ def create_chat_view(
         quick_tray_slot.content = build_card(
             ft.Column(tray_rows, spacing=8, tight=True),
             pal,
-            padding=12,
-            radius=16,
+            padding=8,
+            radius=14,
         )
 
-    model_text = ft.Text(size=12, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
-    model_arrow = ft.Icon(ft.Icons.ARROW_DROP_DOWN, size=18)
-    header = ft.Container(
-        content=ft.Column([title, ft.Row([model_text, model_arrow], spacing=0)], tight=True, spacing=0),
-        padding=ft.Padding.symmetric(vertical=4),
-        ink=True,
-    )
-    new_button = ft.IconButton(ft.Icons.ADD_COMMENT_OUTLINED, tooltip="New chat", on_click=new_chat)
-    history_button = ft.IconButton(ft.Icons.HISTORY, tooltip="Chat history", on_click=open_history)
+    header = ft.Container(content=title)
+    new_button = ft.IconButton(ft.Icons.ADD, tooltip="New chat", on_click=new_chat)
+    overflow_items = [ft.PopupMenuItem("Chat history", icon=ft.Icons.HISTORY, on_click=open_history)]
+    if get_available_models is not None:
+        overflow_items.append(ft.PopupMenuItem("Chat model", icon=ft.Icons.TUNE, on_click=choose_model))
+    overflow_items.append(ft.PopupMenuItem("Location", icon=ft.Icons.LOCATION_ON_OUTLINED, on_click=choose_location))
+    if storage_root is not None:
+        overflow_items.append(ft.PopupMenuItem("What My Data shares", icon=ft.Icons.INFO_OUTLINE, on_click=show_data_details))
+    overflow = ft.PopupMenuButton(items=overflow_items, icon=ft.Icons.MORE_VERT, tooltip="Chat options")
     location_text = ft.Text("Add location", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     location_button = ft.TextButton(
-        location_text, on_click=choose_location, expand=True, style=compact_link_style
+        location_text, icon=ft.Icons.LOCATION_ON_OUTLINED, on_click=choose_location, expand=True, style=compact_link_style
     )
     send_button = ft.IconButton(ft.Icons.SEND_ROUNDED, tooltip="Send to Gemini", on_click=send)
-    shortcuts = ft.IconButton(
-        ft.Icons.AUTO_AWESOME_OUTLINED,
-        tooltip="Quick prompts",
-        on_click=toggle_quick_tray,
-    )
+    shortcuts = ft.TextButton("Prompts", on_click=toggle_quick_tray)
+    my_data_button = ft.TextButton("My Data off", on_click=toggle_my_data, visible=storage_root is not None)
+    data_scope = ft.Text("Next message can share spending, receipts, calendar and health with Gemini.", size=12, visible=False)
     composer.on_submit = send
+    composer.on_change = on_draft_change
 
     view = ft.Column(
         [
@@ -728,15 +663,16 @@ def create_chat_view(
             status,
             quick_tray_slot,
             ft.Row(
-                [location_button, data_pill_slot, shortcuts],
+                [my_data_button, location_button, shortcuts],
                 spacing=6,
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
+            data_scope,
             ft.Row([composer, send_button], vertical_alignment=ft.CrossAxisAlignment.END),
         ],
         expand=True,
         spacing=6,
     )
     refresh_model()
-    return view, header, [new_button, history_button], refresh_model
+    return view, header, [new_button, overflow], refresh_model
