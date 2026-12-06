@@ -91,6 +91,70 @@ class TestCalendarIntegration(unittest.TestCase):
         with self.assertRaises(CalendarError):
             fetch_ics_events("bad-url")
 
+    def test_ios_payload_timed_all_day_dst_and_account_filter(self) -> None:
+        from zoneinfo import ZoneInfo
+
+        tz = ZoneInfo("Europe/Budapest")
+
+        def utc_ms(*args: int) -> int:
+            return int(datetime(*args, tzinfo=timezone.utc).timestamp() * 1000)
+
+        # Timed event: 18:00-19:30 Budapest time (CET, UTC+1)
+        t0 = int(datetime(2026, 3, 27, 18, 0, tzinfo=tz).timestamp() * 1000)
+        t1 = int(datetime(2026, 3, 27, 19, 30, tzinfo=tz).timestamp() * 1000)
+        payload = {
+            "status": "ok",
+            "timezone": "Europe/Budapest",
+            "filtered_email": "",
+            "calendars": ["Home", "Work"],
+            "events": [
+                {
+                    "id": "ios:ABC-1:%d" % t0,
+                    "title": "Vacsora",
+                    "start_ms": t0,
+                    "end_ms": t1,
+                    "is_all_day": False,
+                    "location": "Budapest",
+                    "calendar_name": "Home",
+                    "account_name": "iCloud",
+                },
+                # All-day Sat 28 Mar - Mon 30 Mar 2026 (DST starts Sun 29 Mar), end exclusive.
+                {
+                    "id": "ios:ABC-2:%d" % utc_ms(2026, 3, 28),
+                    "title": "Kirandulas",
+                    "start_ms": utc_ms(2026, 3, 28),
+                    "end_ms": utc_ms(2026, 3, 31),
+                    "is_all_day": True,
+                    "location": "",
+                    "calendar_name": "Work",
+                    "account_name": "Attila@Gmail.com",
+                },
+            ],
+        }
+        events, cals = parse_device_calendar_payload(payload, tz=tz)
+        self.assertEqual(cals, ["Home", "Work"])
+        self.assertEqual(len(events), 2)
+        timed = [e for e in events if not e.is_all_day][0]
+        self.assertEqual((timed.start.hour, timed.start.minute), (18, 0))
+        self.assertEqual((timed.end.hour, timed.end.minute), (19, 30))
+        self.assertTrue(timed.id.startswith("ios:"))
+        allday = [e for e in events if e.is_all_day][0]
+        self.assertEqual(allday.start.date(), date(2026, 3, 28))
+        self.assertEqual(allday.end.date(), date(2026, 3, 31))
+        self.assertEqual((allday.start.hour, allday.end.hour), (0, 0))
+        self.assertTrue(allday.id.startswith("ios:"))
+
+        # Account filter (case-insensitive) keeps only the matching source.
+        filtered, _ = parse_device_calendar_payload(payload, account_email="attila@gmail.com", tz=tz)
+        self.assertEqual([e.title for e in filtered], ["Kirandulas"])
+        none_matched, _ = parse_device_calendar_payload(payload, account_email="nobody@example.com", tz=tz)
+        self.assertEqual(none_matched, [])
+
+        # Unavailable wording is platform-neutral.
+        with self.assertRaises(CalendarError) as ctx:
+            parse_device_calendar_payload({"status": "unavailable"})
+        self.assertNotIn("Android", str(ctx.exception))
+
     def test_device_calendar_payload_filters_by_account_email_case_insensitively(self) -> None:
         tz = local_tz()
         t0 = int(datetime(2026, 12, 6, 9, 0, tzinfo=tz).timestamp() * 1000)

@@ -1,4 +1,4 @@
-"""Warren Unified Android & Desktop App (Security Print Flet 1.1.4 shell)."""
+"""Warren Unified Android, iOS & Desktop App (Security Print Flet 1.1.4 shell)."""
 
 from __future__ import annotations
 
@@ -56,6 +56,7 @@ try:
 except ImportError:
     StatementStore = None  # type: ignore[assignment,misc]
 
+from platform_support import is_android, is_ios, is_native_mobile, resolve_storage_root
 from calendar_sync import (
     CalendarConfig,
     CalendarError,
@@ -196,21 +197,23 @@ def saved_statements_dialog(page: ft.Page, statements: list[BankStatement]) -> f
 
 
 async def main(page: ft.Page) -> None:
-    android = page.platform == ft.PagePlatform.ANDROID
+    android = is_android(page)
+    ios = is_ios(page)
+    native_mobile = is_native_mobile(page)
     page.title = "Warren"
     page.padding = 16
 
-    if android:
-        data_dir = os.environ.get("FLET_APP_STORAGE_DATA")
-        if not data_dir:
-            data_dir = await ft.StoragePaths().get_application_support_directory()
-        storage_root = Path(data_dir)
-        output_dir = storage_root / "receipts"
+    if native_mobile:
+        env_dir = os.environ.get("FLET_APP_STORAGE_DATA")
+        support_dir = None if env_dir else await ft.StoragePaths().get_application_support_directory()
         default_key = ""
     else:
-        storage_root = OUTPUT_DIR
-        output_dir = OUTPUT_DIR / "receipts"
+        env_dir = support_dir = None
         default_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    storage_root = resolve_storage_root(
+        native_mobile=native_mobile, env_dir=env_dir, support_dir=support_dir, fallback=OUTPUT_DIR,
+    )
+    output_dir = storage_root / "receipts"
 
     statements_dir = storage_root / "statements"
     statement_store = StatementStore(storage_root / "finance-statements") if StatementStore is not None else None
@@ -221,7 +224,7 @@ async def main(page: ft.Page) -> None:
     # Single-context Flet services (constructed once per page lifetime)
     file_picker = ft.FilePicker()
     storage = fss.SecureStorage() if fss is not None else _LocalKeyStore(storage_root / "settings.json")
-    device_calendar = DeviceCalendar() if (android and DeviceCalendar is not None) else None
+    device_calendar = DeviceCalendar() if (native_mobile and DeviceCalendar is not None) else None
 
     status = ft.Text(size=12)
     try:
@@ -349,10 +352,10 @@ async def main(page: ft.Page) -> None:
 
     async def scan_from_home(event) -> None:
         await _go_import()
-        await (open_camera(event) if android else choose_photo(event))
+        await (open_camera(event) if native_mobile else choose_photo(event))
 
     health_host = HealthHostController(
-        page, storage_root, get_palette, is_android=android, on_back_home=_go_home
+        page, storage_root, get_palette, is_android=android, is_ios=ios, on_back_home=_go_home
     )
     async def open_saved_revolut(_event=None) -> None:
         if statement_store is None:
@@ -361,7 +364,7 @@ async def main(page: ft.Page) -> None:
         await open_revolut_history(page, statement_store, on_open_legacy=open_saved_statements)
 
     finance_host = FinanceHostController(
-        page, storage_root, file_picker, get_palette, is_android=android, on_open_import=_go_import,
+        page, storage_root, file_picker, get_palette, is_android=android, is_ios=ios, on_open_import=_go_import,
         on_open_statements=open_saved_revolut, statement_store=statement_store,
     )
 
@@ -486,7 +489,7 @@ async def main(page: ft.Page) -> None:
             btn.style = primary_style
         for btn in (key_button, statement_button, cancel_camera_button, change_photo_button):
             btn.style = outline_style
-        gallery_button.style = outline_style if android else primary_style
+        gallery_button.style = outline_style if native_mobile else primary_style
         for btn in (change_calendar_button, disconnect_calendar_button, receipts_button, statements_button):
             btn.style = subtle_style
         if active_section != 5:
@@ -530,7 +533,7 @@ async def main(page: ft.Page) -> None:
                 allow_multiple=False,
                 file_type=ft.FilePickerFileType.CUSTOM,
                 allowed_extensions=[ext[1:] for ext in IMAGE_TYPES],
-                with_data=page.web is True,
+                with_data=page.web is True or ios,
             )
             if not files:
                 return
@@ -691,7 +694,7 @@ async def main(page: ft.Page) -> None:
             refresh()
 
         try:
-            imported = await import_revolut_statement(page, file_picker, statement_store, report)
+            imported = await import_revolut_statement(page, file_picker, statement_store, report, tmp_dir=storage_root / "tmp")
             if imported is not None:
                 finance_host.statement_imported()
         finally:
@@ -806,7 +809,7 @@ async def main(page: ft.Page) -> None:
             return
         cleaned_email = target_email.strip()
         if device_calendar is None:
-            status.value = "Phone calendars are available on Android. You can also import an .ics file or link."
+            status.value = "Phone calendars are available on Android and iOS. You can also import an .ics file or link."
             reload_calendar(status.value)
             refresh()
             return
@@ -1067,11 +1070,11 @@ async def main(page: ft.Page) -> None:
     _update_profile_calendar_ui()
 
     camera_button = build_pill_button(
-        "Scan receipt", current_palette, icon=ft.Icons.CAMERA_ALT_OUTLINED, variant="primary", on_click=open_camera, visible=android
+        "Scan receipt", current_palette, icon=ft.Icons.CAMERA_ALT_OUTLINED, variant="primary", on_click=open_camera, visible=native_mobile
     )
     gallery_button = build_pill_button(
         "Choose photo", current_palette, icon=ft.Icons.PHOTO_LIBRARY_OUTLINED,
-        variant="outline" if android else "primary", on_click=choose_photo,
+        variant="outline" if native_mobile else "primary", on_click=choose_photo,
     )
     pending_photo_button = ft.TextButton("Review selected photo", on_click=review_pending_photo, visible=False)
     receipts_button = build_pill_button(
@@ -1313,7 +1316,7 @@ async def main(page: ft.Page) -> None:
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
     )
     home_view, rebuild_home = create_home_view(
-        get_palette, build_home_snapshot, navigate_to, is_android=android, on_scan=scan_from_home,
+        get_palette, build_home_snapshot, navigate_to, is_android=native_mobile, on_scan=scan_from_home,
     )
     calendar_view, reload_calendar = create_calendar_view(
         page,
@@ -1322,7 +1325,7 @@ async def main(page: ft.Page) -> None:
         choose_calendar,
         sync_active_calendar,
         open_import_calendar_dialog,
-        is_android=android,
+        is_android=native_mobile,
         get_palette=get_palette,
     )
     chat_view, chat_header, chat_actions, refresh_chat_model = create_chat_view(

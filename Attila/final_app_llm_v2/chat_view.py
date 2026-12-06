@@ -15,6 +15,7 @@ try:
 except ImportError:
     ftg = None  # type: ignore[assignment]
 
+from platform_support import is_ios, is_native_mobile
 from gemini_models import DEFAULT_CHAT_MODEL, GeminiModel
 from llm_analytics.chat_bridge import build_personal_context_for_prompt
 from theme import LIGHT_PALETTE, ThemePalette, build_card, build_pill_button
@@ -320,7 +321,7 @@ def create_chat_view(
             nonlocal locating
             if locating or not active:
                 return
-            if page.platform != ft.PagePlatform.ANDROID or ftg is None:
+            if not is_native_mobile(page) or ftg is None:
                 note.value = "Enter a city or area below."
                 note.visible = True
                 page.update()
@@ -339,8 +340,9 @@ def create_chat_view(
                 }:
                     note.value = "Location access denied. Enter a city or area below."
                     return
+                config_type = ftg.GeolocatorIosConfiguration if is_ios(page) else ftg.GeolocatorAndroidConfiguration
                 position = await geo.get_current_position(
-                    ftg.GeolocatorAndroidConfiguration(
+                    config_type(
                         accuracy=ftg.GeolocatorPositionAccuracy.LOW,
                         time_limit=ft.Duration(seconds=12),
                     )
@@ -362,7 +364,7 @@ def create_chat_view(
             height=42,
             on_click=locate,
             expand=True,
-            visible=page.platform == ft.PagePlatform.ANDROID and ftg is not None,
+            visible=is_native_mobile(page) and ftg is not None,
         )
         set_button = build_pill_button("Set", pal, variant="primary", height=40, on_click=confirm_location)
         controls: list[ft.Control] = [

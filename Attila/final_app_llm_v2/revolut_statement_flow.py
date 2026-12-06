@@ -1,6 +1,7 @@
 """Local Revolut statement import for the unified Warren app."""
 
 import asyncio
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -8,6 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import flet as ft
 
 from financial_ledger import REVOLUT_SCOPE
+from platform_support import is_ios, materialize_picked_file
 from statement_import import ImportPreview, ImportResult, StatementError, StatementStore
 
 
@@ -110,8 +112,10 @@ async def confirm_csv_preview(page: ft.Page, preview: ImportPreview) -> bool:
 
 async def import_revolut_statement(
     page: ft.Page, picker: ft.FilePicker, store: StatementStore, set_status: Callable[[str], None],
+    tmp_dir: Path | None = None,
 ) -> ImportResult | None:
     """Preview a selected local file and commit only after confirmation."""
+    temp_path: Path | None = None
     try:
         batches = await asyncio.to_thread(store.list_import_batches, REVOLUT_SCOPE)
         timezone = await choose_statement_timezone(page, suggested=batches[0].timezone if batches else "")
@@ -119,13 +123,17 @@ async def import_revolut_statement(
             return None
         files = await picker.pick_files(
             allow_multiple=False, file_type=ft.FilePickerFileType.CUSTOM,
-            allowed_extensions=["csv"], with_data=False,
+            allowed_extensions=["csv"], with_data=page is not None and is_ios(page),
         )
         if not files:
             return None
-        if len(files) != 1 or not files[0].path:
+        if len(files) != 1:
             raise StatementError("file_unreadable")
-        path = Path(files[0].path)
+        # iOS normally returns a temp-copy path; fall back to picker bytes if a path is missing.
+        path, is_temp = materialize_picked_file(files[0], tmp_dir or Path(tempfile.gettempdir()) / "warren-import")
+        if path is None:
+            raise StatementError("file_unreadable")
+        temp_path = path if is_temp else None
         if not path.is_absolute() or path.drive.startswith("\\\\"):
             raise StatementError("file_unreadable")
         set_status("Reading Revolut CSV…")
@@ -144,6 +152,9 @@ async def import_revolut_statement(
     except (OSError, RuntimeError, TypeError, ValueError):
         set_status("Could not import the Revolut CSV. Check the selected file and try again.")
         return None
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
     set_status(f"Revolut statement saved · Added {result.inserted_rows} · Reused {result.matched_rows}")
     return result

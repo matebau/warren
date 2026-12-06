@@ -30,7 +30,10 @@ class HealthConnectService extends FletService {
     }.contains(method)) {
       return {'schema_version': 1, 'status': 'invalid_input'};
     }
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    // Android answers from Health Connect, iOS from HealthKit, on one channel.
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
       return {'schema_version': 1, 'status': 'unavailable'};
     }
     try {

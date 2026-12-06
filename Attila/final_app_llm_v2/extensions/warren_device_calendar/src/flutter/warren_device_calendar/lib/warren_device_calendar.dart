@@ -27,7 +27,9 @@ class DeviceCalendarService extends FletService {
     if (!const {'permissionStatus', 'requestPermission', 'readEvents'}.contains(method)) {
       return {'status': 'invalid_method'};
     }
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
       return {'status': 'unavailable'};
     }
     try {

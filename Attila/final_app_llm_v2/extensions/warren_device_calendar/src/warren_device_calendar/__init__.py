@@ -1,4 +1,4 @@
-"""Minimalistic read-only Android Device Calendar Flet service for Warren."""
+"""Minimalistic read-only Android/iOS Device Calendar Flet service for Warren."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import flet as ft
 
 @ft.control("WarrenDeviceCalendar")
 class DeviceCalendar(ft.Service):
-    """One-tap local Android CalendarContract reader (READ_CALENDAR)."""
+    """One-tap local device calendar reader (Android CalendarContract / iOS EventKit)."""
 
     async def permission_status(self) -> str:
         """Return ``'granted'``, ``'denied'``, ``'unavailable'``, or ``'error'``."""
@@ -23,7 +23,7 @@ class DeviceCalendar(ft.Service):
         return "unavailable"
 
     async def request_permission(self) -> str:
-        """Open Android's native READ_CALENDAR permission dialog."""
+        """Open the native calendar permission dialog."""
         try:
             resp = await self._invoke_method("requestPermission", timeout=120)
             if isinstance(resp, dict) and isinstance(resp.get("status"), str):
@@ -39,7 +39,7 @@ class DeviceCalendar(ft.Service):
         days_ahead: int = 45,
         account_email: str | None = None,
     ) -> dict[str, Any]:
-        """Query expanded calendar instances on the Android device (optionally filtered by account email)."""
+        """Query expanded calendar instances on the device (optionally filtered by account email)."""
         now = datetime.now(timezone.utc)
         start_ms = int((now - timedelta(days=days_back)).timestamp() * 1000)
         end_ms = int((now + timedelta(days=days_ahead)).timestamp() * 1000)

@@ -1,5 +1,5 @@
 name: warren_health_connect
-description: Read-only Health Connect steps bridge for Warren.
+description: Read-only Health Connect (Android) and HealthKit (iOS) bridge for Warren.
 version: 0.1.0
 publish_to: none
 
@@ -17,4 +17,6 @@ flutter:
     platforms:
       android:
         package: com.warren.healthconnect
+        pluginClass: WarrenHealthConnectPlugin
+      ios:
         pluginClass: WarrenHealthConnectPlugin

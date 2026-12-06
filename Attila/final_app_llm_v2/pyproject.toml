@@ -46,3 +46,24 @@ enable-linux-desktop = false
 "android.permission.ACCESS_COARSE_LOCATION" = true
 "android.permission.INTERNET" = true
 "android.permission.READ_CALENDAR" = true
+
+# --- iOS (flet-cli 1.1.4: [tool.flet.ios.info] -> Info.plist, [tool.flet.ios.entitlement] -> Runner.entitlements) ---
+# Without an explicit bundle_id flet-cli would use "<org>.<[project] name slug>" = com.warren.warren-android.
+# For a real iPhone, add your Apple team: `team_id = "XXXXXXXXXX"` below (or pass --ios-team-id).
+[tool.flet.ios]
+bundle_id = "com.warren.warren"
+export_method = "debugging"
+# team_id = "XXXXXXXXXX"
+
+[tool.flet.ios.info]
+NSCameraUsageDescription = "Warren uses the camera to scan your receipts."
+NSPhotoLibraryUsageDescription = "Warren lets you choose a receipt photo from your library to read it."
+NSLocationWhenInUseUsageDescription = "Warren uses your location while you chat to suggest nearby places and local deals."
+NSCalendarsFullAccessUsageDescription = "Warren reads your calendar to find free time and your work schedule."
+NSCalendarsUsageDescription = "Warren reads your calendar to find free time and your work schedule."
+NSHealthShareUsageDescription = "Warren reads your steps, sleep and workouts to relate your habits to your spending."
+NSHealthUpdateUsageDescription = "Warren does not write any data to Apple Health. This permission is only required by HealthKit."
+
+[tool.flet.ios.entitlement]
+"com.apple.developer.healthkit" = true
+"com.apple.developer.healthkit.access" = []

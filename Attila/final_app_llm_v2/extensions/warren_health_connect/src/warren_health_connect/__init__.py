@@ -25,7 +25,11 @@ class StepsResult(TypedDict, total=False):
 
 @ft.control("WarrenHealthConnect")
 class HealthConnect(ft.Service):
-    """Local, read-only Android Health Connect access for a Flet page."""
+    """Local, read-only on-device health access for a Flet page.
+
+    Android answers from Health Connect, iOS from Apple HealthKit, over the same
+    method channel and reply contract (see ``contract.py`` and the iOS plugin).
+    """
 
     async def metric_status(
         self, metrics: Iterable[Metric | str] = tuple(Metric),
@@ -128,7 +132,10 @@ class HealthConnect(ft.Service):
         return (await self.access_snapshot()).history
 
     async def request_history_permission(self) -> HistoryStatus:
-        """Open Android's older-data permission prompt after an explicit user action."""
+        """Open Android's older-data permission prompt after an explicit user action.
+
+        HealthKit has no separate history grant, so iOS returns the snapshot as is.
+        """
         return (await self._access("requestHistoryPermission", 180)).history
 
     async def _access(self, method: str, timeout: int) -> AccessSnapshot:
@@ -175,7 +182,7 @@ class HealthConnect(ft.Service):
         return {"status": (await self.metric_status((Metric.STEPS,)))[Metric.STEPS]}
 
     async def request_steps(self) -> StepsResult:
-        """Open Android's permission dialog when called by the user."""
+        """Open the platform permission dialog when called by the user."""
         return {"status": (await self.request_permissions((Metric.STEPS,)))[Metric.STEPS]}
 
     async def read_daily_steps(self) -> StepsResult:

@@ -13,14 +13,36 @@ class Metric(StrEnum):
 
 
 class SourceMode(StrEnum):
+    """Which provenance a cache and its native reads are bound to.
+
+    TOOLBOX and DEMO_SEEDER are synthetic Android Health Connect sources.
+    HEALTHKIT is the iOS Apple Health store: HealthKit reads are merged across
+    every app and device that shares data with Apple Health, so the iOS bridge
+    reports one fixed origin, ``com.apple.health``, for every value and session.
+    """
+
     TOOLBOX = "toolbox"
     DEMO_SEEDER = "demo_seeder"
+    HEALTHKIT = "healthkit"
 
     @property
     def package_name(self) -> str:
+        """The single origin every reported day and session must carry."""
         if self == SourceMode.TOOLBOX:
             return "androidx.health.connect.client.devtool"
+        if self == SourceMode.HEALTHKIT:
+            return "com.apple.health"
         return "com.warren.demoseeder"
+
+    @property
+    def provider_name(self) -> str:
+        """User-facing name of the on-device health store behind this source."""
+        return "Apple Health" if self == SourceMode.HEALTHKIT else "Health Connect"
+
+    @property
+    def is_sample(self) -> bool:
+        """True for the synthetic Android sources, False for real Apple Health data."""
+        return self != SourceMode.HEALTHKIT
 
 
 QueryStatus = Literal["ok", "invalid_input", "unavailable", "update_required", "error"]
@@ -133,7 +155,11 @@ def decode_read_result(
 
 
 def matches_source(series: MetricResult, mode: SourceMode) -> bool:
-    """Require seeder provenance and reject foreign provenance in either scoped mode."""
+    """Require the mode's origin and reject foreign provenance in every scoped mode.
+
+    Only Toolbox may report a value without sources. HealthKit, like the seeder,
+    must tag each present value with exactly its origin and absent days with none.
+    """
     origin = mode.package_name
     return all(
         day.sources == (origin,) or (not day.sources and (day.value is None or mode == SourceMode.TOOLBOX))

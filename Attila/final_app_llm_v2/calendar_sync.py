@@ -488,12 +488,12 @@ def parse_device_calendar_payload(
     account_email: str = "",
     tz: tzinfo | None = None,
 ) -> tuple[list[CalendarEvent], list[str]]:
-    """Convert Android ``DeviceCalendar.read_events()`` response into ``CalendarEvent`` rows."""
+    """Convert Android/iOS ``DeviceCalendar.read_events()`` response into ``CalendarEvent`` rows."""
     status = str(payload.get("status") or "")
     if status == "denied":
         raise CalendarError("Calendar permission denied. Allow calendar access to sync.")
     if status == "unavailable":
-        raise CalendarError("Phone calendar access is only available on Android.")
+        raise CalendarError("Phone calendar access is only available in the phone app.")
     if status != "ok":
         msg = str(payload.get("message") or "Could not read phone calendar.")
         raise CalendarError(msg)
@@ -517,7 +517,7 @@ def parse_device_calendar_payload(
 
         is_all_day = bool(item.get("is_all_day", False))
         if is_all_day:
-            # Android CalendarContract stores all-day BEGIN/END as UTC midnight boundaries.
+            # Android CalendarContract (and our iOS EventKit bridge) emit all-day BEGIN/END as UTC midnight boundaries.
             start_date = datetime.fromtimestamp(start_ms / 1000.0, tz=timezone.utc).date()
             end_date = datetime.fromtimestamp(end_ms / 1000.0, tz=timezone.utc).date()
             if end_date <= start_date:
@@ -532,7 +532,7 @@ def parse_device_calendar_payload(
 
         src = "neptun" if "neptun" in cal_name.lower() else "phone"
         title = str(item.get("title") or "Untitled event").strip() or "Untitled event"
-        uid = str(item.get("id") or f"android:{start_ms}:{title}")
+        uid = str(item.get("id") or f"device:{start_ms}:{title}")
         events.append(CalendarEvent(
             id=uid,
             title=title,

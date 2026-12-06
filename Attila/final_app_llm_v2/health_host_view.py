@@ -1,4 +1,4 @@
-"""Security Print host wrapper for the native Android Health Connect screen."""
+"""Security Print host wrapper for the native health screen (Android Health Connect or iOS Apple Health)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from typing import Any
 import flet as ft
 
 from calendar_sync import local_tz
+from platform_support import health_provider_name
 from theme import ThemePalette, build_card, build_pill_button
 
 try:
@@ -27,7 +28,12 @@ except ImportError:
 
 
 class HealthHostController:
-    """Owns the Health Connect service, coordinator, and view lifecycle."""
+    """Owns the health service, coordinator, and view lifecycle.
+
+    Android reads the synthetic Demo Seeder source from Health Connect with a fixed
+    demo cutoff. iOS reads the user's Apple Health store (``SourceMode.HEALTHKIT``)
+    through the same bridge, with its own cache file and no demo fixture.
+    """
 
     def __init__(
         self,
@@ -36,12 +42,14 @@ class HealthHostController:
         get_palette: Callable[[], ThemePalette],
         *,
         is_android: bool,
+        is_ios: bool = False,
         on_back_home: Callable[[], Awaitable[None]],
     ) -> None:
         self._page = page
         self._storage_root = storage_root
         self._get_palette = get_palette
         self._is_android = is_android
+        self._is_ios = is_ios and not is_android
         self._on_back_home = on_back_home
 
         self._connector: Any = None
@@ -50,12 +58,14 @@ class HealthHostController:
         self._fixture: Any = None
         self._mounted_view: Any = None
 
-        if is_android and HealthConnect is not None and SourceMode is not None:
+        if (is_android or self._is_ios) and HealthConnect is not None and SourceMode is not None:
             self._connector = HealthConnect()
-            self._mode = SourceMode.DEMO_SEEDER
+            self._mode = SourceMode.HEALTHKIT if self._is_ios else SourceMode.DEMO_SEEDER
             repo = HistoryRepository.for_source(storage_root, self._mode)
             self._history = LongitudinalHealth(self._connector, repo, source_mode=self._mode)
-            self._fixture = FixtureCoverage(datetime(2026, 12, 5, 19, tzinfo=local_tz()))
+            if not self._is_ios:
+                # Real Apple Health data has no sample cutoff, so iOS marks no partial day.
+                self._fixture = FixtureCoverage(datetime(2026, 12, 5, 19, tzinfo=local_tz()))
 
         self._body_slot = ft.Column(expand=True, spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self.control = ft.Column(
@@ -72,8 +82,8 @@ class HealthHostController:
 
     def summary_text(self) -> tuple[str, str]:
         if self.is_native_ready:
-            return "Ready", "Health Connect"
-        return "Android only", "Connect on phone"
+            return "Ready", health_provider_name(ios=self._is_ios)
+        return "Phone only", "Open on phone"
 
     def apply_theme(self) -> None:
         if self._mounted_view is None:
@@ -98,7 +108,7 @@ class HealthHostController:
             ft.ProgressBar() if self.is_native_ready else build_card(
                 ft.Column(
                     [
-                        ft.Text("Health Connect is available on Android", weight=ft.FontWeight.W_700, color=pal.ink),
+                        ft.Text("Health data is available in the phone app", weight=ft.FontWeight.W_700, color=pal.ink),
                         build_pill_button("Back to Home", pal, variant="subtle", on_click=_go_home),
                     ],
                     spacing=10,

@@ -560,14 +560,12 @@ def _read_health_db(db_path: Path) -> dict[date, HealthDay]:
 def load_health_days(storage_root: Path, *, include_sample: bool = True) -> dict[date, HealthDay]:
     """Read daily aggregates and derived_sleep from warren_health_connect SQLite cache.
 
-    Checks personal toolbox DB first and falls back to demo-seeder DB when include_sample=True,
-    so an empty initialized SQLite file never shadows a populated one.
+    Checks the personal DBs first (Apple Health on iOS, Health Connect toolbox on Android) and
+    falls back to the demo-seeder DB when include_sample=True, so an empty initialized SQLite
+    file never shadows a populated one.
     """
-    candidates = (
-        ("toolbox-history-v1.sqlite3", "demo-seeder-history-v1.sqlite3")
-        if include_sample
-        else ("toolbox-history-v1.sqlite3",)
-    )
+    personal = ("healthkit-history-v1.sqlite3", "toolbox-history-v1.sqlite3")
+    candidates = personal + (("demo-seeder-history-v1.sqlite3",) if include_sample else ())
     fallback: dict[date, HealthDay] = {}
     for name in candidates:
         db_path = storage_root / name

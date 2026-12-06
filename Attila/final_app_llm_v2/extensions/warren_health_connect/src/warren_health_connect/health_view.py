@@ -1,4 +1,4 @@
-"""Embeddable, synthetic-only Health Data screen for a Flet host."""
+"""Embeddable Health Data screen for a Flet host: synthetic Android sources or Apple Health."""
 
 import asyncio
 import sqlite3
@@ -24,6 +24,9 @@ GAP = {
     "stale": "Needs refresh", "denied": "Access denied", "unavailable": "Unavailable",
     "error": "Read failed", "unsupported": "Unavailable",
 }
+
+
+HEALTH_APP_URL = "x-apple-health://"
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,7 +117,7 @@ class HealthDataView:
         if self._busy:
             self._reload = True
         else:
-            await self._load("Checking Health Connect…")
+            await self._load(f"Checking {self._source.provider_name}…")
 
     def pause(self) -> None:
         """Hide cached values immediately when leaving the foreground."""
@@ -159,7 +162,7 @@ class HealthDataView:
                 raise
         except (RuntimeError, ValueError, TimeoutError, sqlite3.Error, OSError):
             if self._active and generation == self._generation:
-                self._notice = "Health Connect could not complete the request. Try checking access again."
+                self._notice = f"{self._source.provider_name} could not complete the request. Try checking access again."
         finally:
             self._busy = False
             self._progress = ""
@@ -183,7 +186,8 @@ class HealthDataView:
         async def grant():
             await self._connector.request_permissions(tuple(metric for metric in Metric if metric in self._selected_metrics))
 
-        await self._load("Waiting for your Android selections…", grant)
+        device = "Apple Health" if self._source == SourceMode.HEALTHKIT else "Android"
+        await self._load(f"Waiting for your {device} selections…", grant)
 
     async def _grant_history(self, _):
         async def grant():
@@ -200,6 +204,14 @@ class HealthDataView:
     async def _check(self, _):
         await self._load("Checking access…")
 
+    async def _open_health_app(self, _):
+        """Open Apple's Health app, where iOS keeps per-app read access."""
+        try:
+            await ft.UrlLauncher().launch_url(HEALTH_APP_URL)
+        except (RuntimeError, TimeoutError):
+            self._notice = "Open the Health app to review Warren’s access."
+            self._render()
+
     async def _back(self, _):
         if self._on_back is not None:
             await self._on_back()
@@ -211,7 +223,10 @@ class HealthDataView:
 
         self._page.show_dialog(ft.AlertDialog(
             modal=True, title=ft.Text("Clear local health history?"),
-            content=ft.Text("This clears Warren’s local readings and derived Sleep values. Health Connect records and permissions stay as they are."),
+            content=ft.Text(
+                "This clears Warren’s local readings and derived Sleep values. "
+                f"{self._source.provider_name} records and permissions stay as they are."
+            ),
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: self._page.pop_dialog()),
                 ft.Button("Clear local history", on_click=confirm),
@@ -245,12 +260,21 @@ class HealthDataView:
     def _settings_panel(self):
         access = self._access
         assert access is not None
-        grants = " · ".join(f"{LABEL[metric]} {'allowed' if access.metrics.get(metric) == 'ready' else 'off'}" for metric in Metric)
-        older = {"ready": "Allowed", "denied": "Off", "unsupported": "Unavailable on this provider"}.get(access.history, "Unknown")
+        apple = self._source == SourceMode.HEALTHKIT
+        # HealthKit hides read decisions: "ready" only means the prompt was answered.
+        on, off = ("requested", "not requested") if apple else ("allowed", "off")
+        grants = " · ".join(f"{LABEL[metric]} {on if access.metrics.get(metric) == 'ready' else off}" for metric in Metric)
+        older = {"ready": "Included" if apple else "Allowed", "denied": "Off",
+                 "unsupported": "Unavailable on this provider"}.get(access.history, "Unknown")
         pal = self._palette
         controls = [
-            ft.Text("Health Connect", size=18, weight=ft.FontWeight.W_700, color=pal.text),
+            ft.Text(self._source.provider_name, size=18, weight=ft.FontWeight.W_700, color=pal.text),
             ft.Text(grants, size=13, color=pal.muted),
+            *([ft.Text(
+                "Apple Health doesn’t tell apps which data you allowed. Missing data shows as no reading. "
+                "Change access in the Health app under Profile › Apps › Warren.",
+                size=13, color=pal.muted,
+            )] if apple else []),
             ft.Row([self._checkbox(metric) for metric in Metric], wrap=True, spacing=4),
             self._button("Request access", self._grant_basic, primary=True),
             ft.Text(f"Older history · {older}", weight=ft.FontWeight.W_600, color=pal.text),
@@ -266,14 +290,20 @@ class HealthDataView:
         elif "ready" in access.metrics.values():
             controls.append(self._button("Start saving history", self._enable_cache, primary=True))
         controls.append(self._button("Check access", self._check))
+        if apple:
+            controls.append(self._button("Open Health app", self._open_health_app))
         return _panel(controls, pal)
 
     def _report_details(self):
-        source = "Warren Demo Seeder" if self._source == SourceMode.DEMO_SEEDER else "Health Connect Toolbox"
+        source = {
+            SourceMode.DEMO_SEEDER: "Sample source: Warren Demo Seeder",
+            SourceMode.TOOLBOX: "Sample source: Health Connect Toolbox",
+            SourceMode.HEALTHKIT: "Source: Apple Health, combining the apps and devices that share with it",
+        }[self._source]
         pal = self._palette
         controls = [
             ft.Text("About this data", size=16, weight=ft.FontWeight.W_700, color=pal.text),
-            ft.Text(f"Sample source: {source}", size=13, color=pal.muted),
+            ft.Text(source, size=13, color=pal.muted),
         ]
         if self._fixture is not None:
             cutoff = self._fixture.observation_cutoff
@@ -444,7 +474,8 @@ class HealthDataView:
         granted = available and "ready" in access.metrics.values()
         can_refresh = granted and self._consented
         report_ready = can_refresh and view.start_date is not None and view.end_date is not None
-        top = [ft.Text("Sample data", size=13, weight=ft.FontWeight.W_600, color=pal.muted, expand=True)]
+        top_label = "Sample data" if self._source.is_sample else "Health data"
+        top = [ft.Text(top_label, size=13, weight=ft.FontWeight.W_600, color=pal.muted, expand=True)]
         if can_refresh:
             top.append(
                 ft.IconButton(ft.Icons.REFRESH, tooltip="Refresh health data", on_click=self._refresh, icon_color=pal.muted)
@@ -458,12 +489,14 @@ class HealthDataView:
             controls.append(ft.Text(self._notice, color=pal.error))
             controls.append(self._button("Check access", self._check))
         elif access is not None and access.status != "ok":
+            provider = self._source.provider_name
             messages = {
-                "unavailable": "Health Connect is unavailable on this device or profile.",
-                "update_required": "Install or update Health Connect, then check access again.",
-                "error": "Health Connect access could not be verified.",
+                "unavailable": "Apple Health is not available on this device." if self._source == SourceMode.HEALTHKIT
+                else "Health Connect is unavailable on this device or profile.",
+                "update_required": f"Install or update {provider}, then check access again.",
+                "error": f"{provider} access could not be verified.",
             }
-            controls.extend([ft.Text(messages.get(access.status, "Health Connect is unavailable."), color=pal.text),
+            controls.extend([ft.Text(messages.get(access.status, f"{provider} is unavailable."), color=pal.text),
                              self._button("Check access", self._check)])
             if self._consented:
                 controls.append(self._button("Clear local history", self._confirm_disconnect))

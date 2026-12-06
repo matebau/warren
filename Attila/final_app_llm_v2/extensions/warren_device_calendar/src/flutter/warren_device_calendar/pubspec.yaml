@@ -1,5 +1,5 @@
 name: warren_device_calendar
-description: Minimalistic read-only Android CalendarContract bridge for Warren.
+description: Minimalistic read-only Android CalendarContract / iOS EventKit bridge for Warren.
 version: 0.1.0
 publish_to: none
 
@@ -17,4 +17,6 @@ flutter:
     platforms:
       android:
         package: com.warren.devicecalendar
+        pluginClass: WarrenDeviceCalendarPlugin
+      ios:
         pluginClass: WarrenDeviceCalendarPlugin

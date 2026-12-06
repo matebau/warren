@@ -30,6 +30,11 @@ except ImportError:
     StatementStore = None  # type: ignore[assignment,misc]
 
 
+IOS_TRACKING_NOTICE = (
+    "Automatic payment capture isn't available on iOS — Apple doesn't let apps read other apps' "
+    "notifications. Import your bank statement instead."
+)
+
 _DAY = timedelta(days=1)
 _PAGE_DAYS = 7
 _PAGE_TRANSACTIONS = 15
@@ -46,6 +51,7 @@ class FinanceHostController:
         get_palette: Callable[[], ThemePalette],
         *,
         is_android: bool,
+        is_ios: bool = False,
         on_open_import: Callable[[], Awaitable[None]],
         on_open_statements: Callable[[], Awaitable[None]] | None = None,
         statement_store: StatementStore | None = None,
@@ -57,6 +63,8 @@ class FinanceHostController:
         self._on_open_statements = on_open_statements
         self._service = FinanceNotifications() if is_android and FinancialLedger is not None else None
         self._tracking = PaymentTracking(page, self._service, get_palette) if self._service is not None else None
+        # iOS cannot read other apps' notifications: show the same section, disabled, with a pointer to Import.
+        self._ios_notice = is_ios and FinancialLedger is not None
         self._store = statement_store
         if self._store is None and StatementStore is not None:
             self._store = StatementStore(storage_root / "finance-statements")
@@ -473,7 +481,7 @@ class FinanceHostController:
     ) -> list[ft.Control]:
         personal = self._scope == REVOLUT_SCOPE
         label = "Data sources"
-        if personal and self._tracking is not None:
+        if personal and (self._tracking is not None or self._ios_notice):
             label = "Data sources and tracking"
         elif not personal:
             label = "About sample data"
@@ -524,7 +532,19 @@ class FinanceHostController:
         controls: list[ft.Control] = [build_card(ft.Column(panel, spacing=0, tight=True), palette, padding=0)]
         if personal and self._show_details and self._tracking is not None:
             controls.append(self._tracking.control)
+        elif personal and self._show_details and self._ios_notice:
+            controls.append(self._build_ios_tracking_card(palette))
         return controls
+
+    def _build_ios_tracking_card(self, palette: ThemePalette) -> ft.Control:
+        return build_card(
+            ft.Column([
+                ft.Switch(label="Automatic payment tracking", value=False, disabled=True),
+                ft.Text(IOS_TRACKING_NOTICE, size=12, color=palette.ink_muted),
+                ft.TextButton("Import bank statement", on_click=self._open_import),
+            ], spacing=4, tight=True),
+            palette, padding=14,
+        )
 
     def _empty_state(self, palette: ThemePalette) -> ft.Control:
         return build_card(ft.Column([
