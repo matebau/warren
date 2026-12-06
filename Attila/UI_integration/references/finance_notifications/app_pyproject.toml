@@ -1,0 +1,23 @@
+[project]
+name = "warren-finance-notifications-spike"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["flet==1.1.4", "warren-finance-notifications"]
+
+[tool.flet]
+org = "com.warren"
+product = "Warren Finance Notification Spike"
+bundle_id = "com.warren.financenotificationspike"
+
+[tool.flet.app]
+path = "src"
+
+[tool.flet.dev_packages]
+warren-finance-notifications = "../extension"
+
+[tool.flet.android]
+min_sdk_version = 28
+
+[tool.flet.android.permission]
+"android.permission.INTERNET" = false
+"android.permission.ACCESS_NETWORK_STATE" = false

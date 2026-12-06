@@ -1,0 +1,48 @@
+[project]
+name = "warren-android"
+version = "0.2.0"
+requires-python = ">=3.12"
+dependencies = [
+    "flet==1.1.4",
+    "flet-camera==1.1.4",
+    "flet-geolocator==1.1.4",
+    "flet-permission-handler==1.1.4",
+    "flet-secure-storage==1.1.4",
+    "google-genai>=3.3,<4",
+    "httpx>=0.28.1",
+    "tzdata>=2024.1",
+    "warren-device-calendar",
+    "warren-health-connect",
+    "warren-finance-notifications",
+]
+
+[dependency-groups]
+dev = ["flet-cli==1.1.4", "flet-desktop==1.1.4"]
+
+[tool.flet]
+product = "Warren"
+org = "com.warren"
+build_number = 10
+
+[tool.flet.app]
+path = "."
+exclude = ["extensions", "tests", "apk-releases", "output", "images"]
+
+[tool.flet.dev_packages]
+warren-device-calendar = "extensions/warren_device_calendar"
+warren-health-connect = "extensions/warren_health_connect"
+warren-finance-notifications = "extensions/warren_finance_notifications"
+
+[tool.flet.android]
+min_sdk_version = 28
+
+# The generated Android build needs no desktop plugin symlinks.
+[tool.flet.flutter.pubspec.flutter.config]
+enable-windows-desktop = false
+enable-linux-desktop = false
+
+[tool.flet.android.permission]
+"android.permission.CAMERA" = true
+"android.permission.ACCESS_COARSE_LOCATION" = true
+"android.permission.INTERNET" = true
+"android.permission.READ_CALENDAR" = true

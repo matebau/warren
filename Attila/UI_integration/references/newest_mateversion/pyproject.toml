@@ -1,0 +1,45 @@
+[project]
+name = "warren-receipts"
+version = "0.1.6"
+requires-python = ">=3.12"
+dependencies = [
+    "flet==1.1.4",
+    "flet-camera==1.1.4",
+    "flet-geolocator==1.1.4",
+    "flet-permission-handler==1.1.4",
+    "flet-secure-storage==1.1.4",
+    "google-genai>=3.3,<4",
+    "httpx>=0.28.1",
+    "tzdata>=2024.1",
+    "warren-device-calendar",
+]
+
+[dependency-groups]
+dev = ["flet-cli==1.1.4", "flet-desktop==1.1.4"]
+
+[tool.flet]
+product = "Warren Receipts"
+org = "com.warren"
+build_number = 7
+
+[tool.flet.app]
+path = "."
+exclude = [
+    "receipt_base_key.py", "receipt_gui.pyw", "images", "output",
+    "apk-releases", "build_apk.ps1", "androidfeedback", "test_calendar.py", "test_warren_chat.py",
+    "test_gemini_preferences.py", "extensions",
+]
+
+[tool.flet.dev_packages]
+warren-device-calendar = "extensions/warren_device_calendar"
+
+# The generated Android build needs no desktop plugin symlinks.
+[tool.flet.flutter.pubspec.flutter.config]
+enable-windows-desktop = false
+enable-linux-desktop = false
+
+[tool.flet.android.permission]
+"android.permission.CAMERA" = true
+"android.permission.ACCESS_COARSE_LOCATION" = true
+"android.permission.INTERNET" = true
+"android.permission.READ_CALENDAR" = true

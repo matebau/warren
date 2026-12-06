@@ -1,0 +1,384 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T18:36:24.839Z",
+  "title": "Design System: Warren website",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Security Paper",
+        "canonical": "oklch(100% 0 89.9)",
+        "tonalRamp": [
+          "oklch(20% 0 89.9)",
+          "oklch(30% 0 89.9)",
+          "oklch(40% 0 89.9)",
+          "oklch(50% 0 89.9)",
+          "oklch(60% 0 89.9)",
+          "oklch(70% 0 89.9)",
+          "oklch(82% 0 89.9)",
+          "oklch(95% 0 89.9)"
+        ]
+      },
+      "paper-tint": {
+        "role": "neutral",
+        "displayName": "Paper Tint",
+        "canonical": "oklch(97.6% 0.011 269.6)",
+        "tonalRamp": [
+          "oklch(20% 0.008 269.6)",
+          "oklch(30% 0.008 269.6)",
+          "oklch(40% 0.009 269.6)",
+          "oklch(50% 0.009 269.6)",
+          "oklch(60% 0.009 269.6)",
+          "oklch(70% 0.01 269.6)",
+          "oklch(82% 0.01 269.6)",
+          "oklch(95% 0.011 269.6)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(22.5% 0.066 262.4)",
+        "tonalRamp": [
+          "oklch(20% 0.065 262.4)",
+          "oklch(30% 0.06 262.4)",
+          "oklch(40% 0.053 262.4)",
+          "oklch(50% 0.046 262.4)",
+          "oklch(60% 0.039 262.4)",
+          "oklch(70% 0.031 262.4)",
+          "oklch(82% 0.023 262.4)",
+          "oklch(95% 0.013 262.4)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted",
+        "canonical": "oklch(41.1% 0.059 265.2)",
+        "tonalRamp": [
+          "oklch(20% 0.054 265.2)",
+          "oklch(30% 0.056 265.2)",
+          "oklch(40% 0.059 265.2)",
+          "oklch(50% 0.053 265.2)",
+          "oklch(60% 0.047 265.2)",
+          "oklch(70% 0.04 265.2)",
+          "oklch(82% 0.032 265.2)",
+          "oklch(95% 0.024 265.2)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(86.8% 0.039 269.4)",
+        "tonalRamp": [
+          "oklch(20% 0.029 269.4)",
+          "oklch(30% 0.03 269.4)",
+          "oklch(40% 0.032 269.4)",
+          "oklch(50% 0.033 269.4)",
+          "oklch(60% 0.035 269.4)",
+          "oklch(70% 0.036 269.4)",
+          "oklch(82% 0.038 269.4)",
+          "oklch(95% 0.035 269.4)"
+        ]
+      },
+      "intaglio": {
+        "role": "primary",
+        "displayName": "Intaglio Blue",
+        "canonical": "oklch(34% 0.162 264.6)",
+        "tonalRamp": [
+          "oklch(20% 0.153 264.6)",
+          "oklch(30% 0.16 264.6)",
+          "oklch(40% 0.152 264.6)",
+          "oklch(50% 0.134 264.6)",
+          "oklch(60% 0.116 264.6)",
+          "oklch(70% 0.098 264.6)",
+          "oklch(82% 0.077 264.6)",
+          "oklch(95% 0.054 264.6)"
+        ]
+      },
+      "intaglio-deep": {
+        "role": "primary",
+        "displayName": "Deep Intaglio",
+        "canonical": "oklch(27.2% 0.126 264.8)",
+        "tonalRamp": [
+          "oklch(20% 0.122 264.8)",
+          "oklch(30% 0.122 264.8)",
+          "oklch(40% 0.108 264.8)",
+          "oklch(50% 0.094 264.8)",
+          "oklch(60% 0.08 264.8)",
+          "oklch(70% 0.067 264.8)",
+          "oklch(82% 0.05 264.8)",
+          "oklch(95% 0.032 264.8)"
+        ]
+      },
+      "teal": {
+        "role": "tertiary",
+        "displayName": "Foil Teal",
+        "canonical": "oklch(75% 0.134 180.5)",
+        "tonalRamp": [
+          "oklch(20% 0.104 180.5)",
+          "oklch(30% 0.11 180.5)",
+          "oklch(40% 0.115 180.5)",
+          "oklch(50% 0.12 180.5)",
+          "oklch(60% 0.126 180.5)",
+          "oklch(70% 0.131 180.5)",
+          "oklch(82% 0.123 180.5)",
+          "oklch(95% 0.104 180.5)"
+        ]
+      },
+      "teal-ink": {
+        "role": "tertiary",
+        "displayName": "Teal Ink",
+        "canonical": "oklch(48.7% 0.085 181.8)",
+        "tonalRamp": [
+          "oklch(20% 0.075 181.8)",
+          "oklch(30% 0.078 181.8)",
+          "oklch(40% 0.082 181.8)",
+          "oklch(50% 0.084 181.8)",
+          "oklch(60% 0.074 181.8)",
+          "oklch(70% 0.065 181.8)",
+          "oklch(82% 0.054 181.8)",
+          "oklch(95% 0.042 181.8)"
+        ]
+      },
+      "lime": {
+        "role": "secondary",
+        "displayName": "Foil Lime",
+        "canonical": "oklch(90.5% 0.183 123.5)",
+        "tonalRamp": [
+          "oklch(20% 0.132 123.5)",
+          "oklch(30% 0.139 123.5)",
+          "oklch(40% 0.146 123.5)",
+          "oklch(50% 0.154 123.5)",
+          "oklch(60% 0.161 123.5)",
+          "oklch(70% 0.168 123.5)",
+          "oklch(82% 0.177 123.5)",
+          "oklch(95% 0.174 123.5)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The H1 and the mid-page CTA heading; expanded heavy caps."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section titles (H2), mixed case."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel and card headings (H3)."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "The sentence under a title."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text, tabular figures."
+      },
+      "micro": {
+        "displayName": "Microtext",
+        "purpose": "Captions, badges and rules in condensed caps."
+      },
+      "serial": {
+        "displayName": "Serial",
+        "purpose": "Nº date serials, beat times, the arc along a rosette."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Default: engraving, load-in, cross-fades, hover nudges."
+      },
+      {
+        "name": "ease-out-quint",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Scroll reveals (fade and rise)."
+      },
+      {
+        "name": "reveal",
+        "value": "0.6s, rise 24px (16px below 768px), stagger 70ms up to 6 steps",
+        "purpose": "Content reveal once at 25% visible; transform and opacity only."
+      },
+      {
+        "name": "engrave",
+        "value": "stroke-dashoffset 1 to 0, 1.2s to 1.5s, layers ring, braid, web, teal",
+        "purpose": "Rosette drawn stamp by stamp on load, per story beat and per demo choice."
+      },
+      {
+        "name": "focus-ring",
+        "value": "3px solid intaglio, offset 2px (lime on blue fields)",
+        "purpose": "Visible keyboard focus."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Intaglio Blue pill; the Try the demo action.",
+      "html": "<a class=\"ds-btn-primary\" href=\"#\">Try the demo <svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></a>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 24px;border:1.5px solid var(--color-intaglio);border-radius:9999px;background:var(--color-intaglio);color:#fff;font-weight:600;text-decoration:none;white-space:nowrap;transition:background-color .2s}.ds-btn-primary:hover{background:var(--color-intaglio-deep);border-color:var(--color-intaglio-deep)}.ds-btn-primary:focus-visible{outline:3px solid var(--color-intaglio);outline-offset:2px}.ds-btn-primary svg{transition:transform .3s cubic-bezier(.16,1,.3,1)}.ds-btn-primary:hover svg{transform:translateX(2px)}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outlined pill for the quieter action (Download).",
+      "html": "<a class=\"ds-btn-secondary\" href=\"#\">Download</a>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border:1.5px solid var(--color-intaglio);border-radius:9999px;background:transparent;color:var(--color-intaglio);font-weight:600;text-decoration:none;transition:background-color .2s,color .2s}.ds-btn-secondary:hover{background:var(--color-intaglio);color:#fff}.ds-btn-secondary:focus-visible{outline:3px solid var(--color-intaglio);outline-offset:2px}"
+    },
+    {
+      "name": "Button on Blue",
+      "kind": "button",
+      "refersTo": "button-on-blue",
+      "description": "Lime pill, only on blue fields.",
+      "html": "<div class=\"ds-field\"><a class=\"ds-btn-blue\" href=\"#\">Try the demo</a></div>",
+      "css": ".ds-field{background:var(--color-intaglio);padding:24px;border-radius:20px}.ds-btn-blue{display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border:1.5px solid var(--color-lime);border-radius:9999px;background:var(--color-lime);color:var(--color-ink);font-weight:600;text-decoration:none;transition:background-color .2s,border-color .2s}.ds-btn-blue:hover{background:#fff;border-color:#fff}.ds-btn-blue:focus-visible{outline:3px solid var(--color-lime);outline-offset:2px}"
+    },
+    {
+      "name": "Chips",
+      "kind": "chip",
+      "refersTo": "chip-outline",
+      "description": "Outlined steps chip and lime saving chip that stand beside the phone.",
+      "html": "<span class=\"ds-chip\">2 140 steps</span> <span class=\"ds-chip ds-chip-lime\">−18 400 Ft / mo</span>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;padding:12px 20px;border:1px solid var(--color-intaglio);border-radius:16px;background:#fff;color:var(--color-ink);font-size:20px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}.ds-chip-lime{background:var(--color-lime);border-color:var(--color-lime);font-weight:700}"
+    },
+    {
+      "name": "Certificate Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Hairline-bordered panel with a condensed serial in the bottom corner; no shadow.",
+      "html": "<div class=\"ds-panel\"><h3>A Tuesday, through Warren</h3><p>10.5 h shift, 2 140 steps, a 6 890 Ft takeaway.</p><p class=\"ds-serial\">Nº 2026·12·01 — A 002140</p></div>",
+      "css": ".ds-panel{position:relative;overflow:hidden;padding:24px;border:1px solid color-mix(in oklab,var(--color-intaglio) 30%,transparent);border-radius:20px;background:#fff;color:var(--color-ink)}.ds-panel h3{margin:0;font-stretch:112%;font-weight:750;font-size:22px;line-height:1.15;letter-spacing:-.015em}.ds-panel p{margin:8px 0 0;color:var(--color-ink-muted)}.ds-panel .ds-serial{margin:24px 0 0;text-align:right;color:var(--color-intaglio);font-stretch:75%;font-weight:600;font-size:11px;letter-spacing:.22em;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Nudge Panel",
+      "kind": "card",
+      "refersTo": "panel-blue",
+      "description": "Blue certificate panel with the saving on a lime pill.",
+      "html": "<div class=\"ds-nudge\"><h3>Cook twice, save 18 400 Ft</h3><p>Long days cost you more in takeaway.</p><span class=\"ds-pill\">−18 400 Ft / month</span></div>",
+      "css": ".ds-nudge{padding:24px;border:1px solid rgb(255 255 255/.3);border-radius:20px;background:var(--color-intaglio);color:#fff}.ds-nudge h3{margin:0;font-stretch:112%;font-weight:750;font-size:22px;line-height:1.15}.ds-nudge p{margin:12px 0 0;color:rgb(255 255 255/.9)}.ds-pill{display:inline-block;margin-top:20px;padding:6px 16px;border-radius:9999px;background:var(--color-lime);color:var(--color-ink);font-weight:700;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Price Row",
+      "kind": "custom",
+      "refersTo": "price-row-best",
+      "description": "Store price; the best store gets a blue border and a lime badge.",
+      "html": "<div class=\"ds-row ds-row-best\"><div><p class=\"ds-sub\">Milk 1 l</p><p class=\"ds-store\">Lidl</p></div><div><span class=\"ds-badge\">Best</span> <strong>389 Ft</strong></div></div><div class=\"ds-row\"><div><p class=\"ds-sub\">Milk 1 l</p><p class=\"ds-store\">Spar</p></div><strong>549 Ft</strong></div>",
+      "css": ".ds-row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:8px;padding:12px 16px;border:1px solid var(--color-line);border-radius:12px;background:var(--color-paper-tint);color:var(--color-ink);font-variant-numeric:tabular-nums}.ds-row-best{border-color:var(--color-intaglio);background:#fff}.ds-row p{margin:0}.ds-sub{font-size:14px;color:var(--color-ink-muted)}.ds-store{font-weight:600}.ds-row strong{font-size:18px}.ds-badge{margin-right:8px;padding:4px 10px;border-radius:9999px;background:var(--color-lime);color:var(--color-ink);font-stretch:62%;font-weight:600;font-size:11px;letter-spacing:.14em;text-transform:uppercase}"
+    },
+    {
+      "name": "Microtext Rule",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Repeating condensed-caps divider between bands.",
+      "html": "<div class=\"ds-rule\" aria-hidden=\"true\">MADE FOR THE AI HACKATHON 2026 · WARREN · MADE FOR THE AI HACKATHON 2026 · WARREN · MADE FOR THE AI HACKATHON 2026 · WARREN</div>",
+      "css": ".ds-rule{overflow:hidden;white-space:nowrap;padding:4px 0;border-top:1px solid rgb(11 42 138/.15);border-bottom:1px solid rgb(11 42 138/.15);color:rgb(11 42 138/.8);font-stretch:62%;font-weight:600;font-size:9px;line-height:1;letter-spacing:.14em;text-transform:uppercase}"
+    },
+    {
+      "name": "Nav Link and Language Switch",
+      "kind": "nav",
+      "refersTo": "",
+      "description": "Wordmark in expanded caps, medium links, condensed EN/HU switch.",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-mark\">Warren</span><a href=\"#\" aria-current=\"page\">Test</a><a href=\"#\">About</a><span class=\"ds-lang\"><span class=\"ds-on\">EN</span> / <a href=\"#\">HU</a></span></nav>",
+      "css": ".ds-nav{display:flex;align-items:center;gap:32px;padding:12px 20px;background:rgb(255 255 255/.9);border-bottom:1px solid var(--color-line)}.ds-mark{color:var(--color-intaglio);font-stretch:125%;font-weight:800;font-size:18px;letter-spacing:.2em;text-transform:uppercase}.ds-nav a{color:var(--color-ink);font-size:15px;font-weight:500;text-underline-offset:8px;text-decoration:none}.ds-nav a:hover,.ds-nav a[aria-current]{color:var(--color-intaglio);text-decoration:underline}.ds-lang{margin-left:auto;font-stretch:62%;font-weight:600;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--color-ink-muted)}.ds-lang a{color:var(--color-ink-muted)}.ds-on{color:var(--color-intaglio)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Security Print",
+    "overview": "Warren's site is printed like a bond certificate. The ground is white security paper, ruled in fine intaglio-blue guilloché linework at low opacity, and the linework is not decoration: it is generated from a day's data (shift hours, steps, workout minutes, spend), so the hero material is also the proof. One rosette is engraved from the sample Tuesday (10.5 h shift, 2 140 steps, 6 890 Ft takeaway) and the same curves reappear as panel corners, section bands and white-on-blue ground, always stamped from the same paths. Around it the page behaves like banknote furniture: a teal-to-lime foil stripe on the right edge, repeating microtext rules as dividers, and serial numbers (\"Nº 2026·12·01 — A 002140\") printed in rosette and panel corners.\n\nColour is rationed by role, not by taste. Blue is structure (actions, linework, blue fields). Lime is action and saving: the highlighter band, the best option, the CTA on blue. Teal is the positive delta and the rosette's second strand. Ink and a blue-tinted grey carry all text. Everything else is white or the faintest blue tint.\n\nThe page is dense in craft and calm in layout: an unhurried column of certificate panels, hairline borders, expanded heavy caps for the few lines that must land, and ordinary Archivo for everything people read. Depth is chronology: later cards settle over earlier ones as the story advances, so there are no drop shadows anywhere.",
+    "keyCharacteristics": [
+      "Linework as the hero material: hairline (0.5 to 0.7 px, non-scaling) blue and teal strokes, generated from data, never an illustration or a stock gradient.",
+      "One variable family, Archivo, set three ways: expanded heavy caps (display), normal (text), condensed caps (microtext and serials).",
+      "Certificate panels: hairline blue border, 20px corners, optional guilloché corner rosette, optional corner serial, no shadow.",
+      "Colour by role: blue structure, lime action and saving, teal positive delta. Lime is a fill behind ink, never text on white.",
+      "A static device: the phone is never transformed, shadowed or cropped; chips stand beside it.",
+      "The logo's bright blue is a brand mark, not a site colour. It never appears in the palette."
+    ],
+    "rules": [
+      {
+        "name": "The Role Rule",
+        "body": "Blue means structure, lime means action or saving, teal means positive delta. A colour used outside its role is a defect, however good it looks.",
+        "section": "colors"
+      },
+      {
+        "name": "The Foil Rule",
+        "body": "Lime and teal are foil: fills and strokes behind or beside ink. Neither is body text on white. The only teal text is Teal Ink.",
+        "section": "colors"
+      },
+      {
+        "name": "The Brand Mark Rule",
+        "body": "The logo's bright blue gradient (#48D0FD to #014AF2) belongs to the logo file alone. The site never samples it into a token, a button or a gradient.",
+        "section": "colors"
+      },
+      {
+        "name": "The Three Widths Rule",
+        "body": "Expanded is for the few lines that must land, normal is for reading, condensed is for what a banknote prints small. Never mix widths inside one line of running text.",
+        "section": "typography"
+      },
+      {
+        "name": "The Ledger Rule",
+        "body": "Every figure is tabular. Money is written \"6 890 Ft\" with a non-breaking thin grouping and a minus sign (−18 400 Ft), never a hyphen.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Certificate Rule",
+        "body": "A panel is paper with a border. Anything that needs to feel raised gets a corner rosette or a serial, not a shadow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Chronology Rule",
+        "body": "Stacking encodes order in time. Never stack panels purely for visual depth.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Stamp Rule",
+        "body": "A repeated rosette points at the first one's paths. Never write the same engraving's path data twice into a page.",
+        "section": "components"
+      },
+      {
+        "name": "The Static Device Rule",
+        "body": "The phone is a fixed object. Everything that moves, moves around it.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "**Do** generate every rosette, band and corner from a day's data with the shared generator, so each pattern is a true reading of that day.",
+      "**Do** ration colour by role: Intaglio Blue for structure, Foil Lime for action and saving, Foil Teal for positive delta, Teal Ink when teal must be text.",
+      "**Do** put serials and microtext where banknotes put them: panel and rosette corners, the arc of a rosette, margin rules. Set them condensed.",
+      "**Do** separate surfaces with hairline borders and the Paper / Paper Tint step; keep panels flat.",
+      "**Do** set the one emphasised phrase on a lime highlighter band behind Ink or Intaglio Blue text (a hard-edged background band, not a gradient on the text).",
+      "**Do** label demonstration figures as synthetic, set money as tabular \"6 890 Ft\", and use the true minus sign for savings.",
+      "**Do** keep hit areas at least 40px (primary targets 48px) and focus visible at 3px, switching to lime on blue fields.",
+      "**Do** give every motion effect a still equivalent: content visible without JS, and reduced motion drawn and static."
+    ],
+    "donts": [
+      "**Don't** use drop shadows, glows or soft elevation anywhere; depth is borders, tint and chronology.",
+      "**Don't** put the logo's bright blue gradient into any token, button, background or highlight.",
+      "**Don't** transform, animate, shadow, crop or overlay the phone frame, and never put a chip on it.",
+      "**Don't** use lime or teal as body text on white.",
+      "**Don't** imitate real forint banknotes: no denominations, portraits, national emblems or central-bank marks in any pattern.",
+      "**Don't** reach for the category default: a soft gradient blob, a split hero with a floating mockup, or a bento of same-sized icon tiles. Fragments in cards are working UI, not icons.",
+      "**Don't** animate layout properties (width, height, top, left); transform, opacity and stroke-dashoffset only.",
+      "**Don't** write one engraving's path data more than once per page."
+    ]
+  }
+}

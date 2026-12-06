@@ -1,0 +1,13 @@
+[project]
+name = "warren-finance-notifications"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["flet==1.1.4", "tzdata>=2024.1"]
+
+[tool.setuptools.package-data]
+"flutter.warren_finance_notifications" = ["**/*"]
+warren_finance_notifications = ["assets/warren_demo_revolut_huf.csv"]
+
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"

@@ -1,0 +1,16 @@
+# Derived Sleep features
+
+Use the authorized `(await history.get_history()).sleep_features` tuple for local daily features. Each `CachedSleepDay` carries a device-local date, coverage status, two nullable integer quantities in elapsed seconds, source package and UTC import timestamp. Select a fixed synthetic source with `HistoryRepository.for_source(...)` and `LongitudinalHealth(..., source_mode=mode)`. The original `HistoryView.days` and `HealthConnect.read()/read_aggregates()` continue to expose native calendar-day aggregates.
+
+| Field | Date attribution |
+|---|---|
+| `wake_duration_seconds` | Elapsed duration of completed sessions ending that local date, including naps. A session ending exactly at midnight belongs to the new date. |
+| `calendar_overlap_seconds` | Elapsed overlap with local midnight to the next local midnight. A session ending at midnight contributes nothing to the new date. |
+
+Both use UTC elapsed time and union overlapping intervals within each date and measure. Wake dates are independent attribution groups. An overlapping pair assigned to different wake dates can share time across those groups. The fields describe recorded session intervals, which can include time awake. They have no sleep stages or nocturnal-session classifier. Never add native, overlap and wake-duration totals together.
+
+`ok` means either derived measure can have a value. A null individual field on an `ok` day represents no matching interval for that measure. `empty` means a fully covered query found no relevant sessions, while a measured subsecond value can round to zero. `pending`, `limited`, and `stale` carry no reading. A stale row may carry a failure cause such as `denied`, `unsupported` or `error`. The top-level `HistoryView.status` retains its existing native-history meaning. Permission loss omits the Sleep feature rows entirely. A host should read the current authorized view and invalidate any downstream cached inferences when permissions, source, timezone or consent change.
+
+The bridge reads in windows of at most 30 requested completed dates. It looks back up to 168 elapsed hours for preceding starts, limits the native range using the available grant, and validates source and permission before and after the paginated retrieval. Dates without a full lead-in remain limited. Basic Sleep coverage uses the later of the stored permission floor and the native rolling safe floor because the bridge cannot read an authoritative grant epoch. Known sessions exceeding the supported 168-hour span invalidate the affected read. The bounded query cannot establish coverage for arbitrarily long sessions that began outside the lookback.
+
+Schema v2 adds a separate daily Sleep table in the existing unencrypted app-private database. Migration preserves v1 native rows and consent. The cache keeps derived values, provenance and freshness metadata, and discards raw sessions. Foreground refresh revisits recent dates and the adjacent lookback span, includes older missed or overdue dates, and retains 90 completed local dates. Full reconciliation rereads every accessible retained date. The current-device date, scheduled background work and user data export are outside the prototype.
