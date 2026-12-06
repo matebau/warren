@@ -1,0 +1,358 @@
+"""Read-only loaders for Warren's 4 real on-device data stores (stdlib sqlite3 + json)."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Sequence
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+
+
+@dataclass(frozen=True, slots=True)
+class FinanceTx:
+    day: date
+    started_local: str
+    merchant: str
+    amount_major: float  # Always positive magnitude for outflows
+    signed_minor: int
+    fee_minor: int
+    currency: str
+    classification: str
+    direction: str
+    status: str
+
+    @property
+    def is_completed_outflow(self) -> bool:
+        st = self.status.strip().lower()
+        if st not in {"completed", "booked", "posted", "confirmed"}:
+            return False
+        return self.signed_minor < 0 or self.direction.strip().lower() in {"out", "debit", "outflow"}
+
+
+@dataclass(frozen=True, slots=True)
+class ReceiptItemRecord:
+    name: str
+    quantity: float | None
+    unit: str | None
+    unit_price: float | None
+    line_total: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class ReceiptRecord:
+    day: date | None
+    merchant: str
+    total: float | None
+    currency: str
+    items: tuple[ReceiptItemRecord, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CalendarRecord:
+    event_id: str
+    title: str
+    start: datetime
+    end: datetime
+    is_all_day: bool
+    location: str
+    source: str
+
+    @property
+    def duration_minutes(self) -> int:
+        return max(0, int((self.end - self.start).total_seconds() // 60))
+
+
+@dataclass(frozen=True, slots=True)
+class FreeWindow:
+    start: datetime
+    end: datetime
+    duration_minutes: int
+
+
+@dataclass(frozen=True, slots=True)
+class HealthDay:
+    day: date
+    steps: int | None = None
+    sleep_hours: float | None = None
+    exercise_minutes: int | None = None
+
+
+def _parse_iso_date(raw: str | None) -> date | None:
+    if not raw:
+        return None
+    s = str(raw).strip()
+    if len(s) >= 10:
+        try:
+            return date.fromisoformat(s[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def _parse_iso_dt(raw: str | None) -> datetime | None:
+    if not raw:
+        return None
+    s = str(raw).strip()
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        return datetime.fromisoformat(s)
+    except ValueError:
+        return None
+
+
+def _open_readonly(path: Path) -> sqlite3.Connection:
+    return sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=2.0)
+
+
+def _find_finance_db(storage_root: Path) -> Path | None:
+    finance_dir = storage_root / "finance-statements"
+    if not finance_dir.is_dir():
+        return None
+    preferred = [
+        finance_dir / "revolut-statement-personal-v1.sqlite3",
+        finance_dir / "personal-revolut-v1.sqlite3",
+        finance_dir / "demo-statement-v1.sqlite3",
+    ]
+    for candidate in preferred:
+        if candidate.is_file():
+            return candidate
+    for candidate in sorted(finance_dir.glob("*.sqlite3")):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def load_finance_observations(storage_root: Path) -> list[FinanceTx]:
+    """Read completed & pending transactions from Warren's statement_observation SQLite table."""
+    db_path = _find_finance_db(storage_root)
+    if db_path is None:
+        return []
+    rows: list[FinanceTx] = []
+    try:
+        with closing(_open_readonly(db_path)) as db:
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "statement_observation" not in tables:
+                return []
+            cursor = db.execute(
+                """
+                SELECT started_local, description, amount_minor, fee_minor, currency,
+                       classification, direction, status
+                FROM statement_observation
+                ORDER BY started_local ASC
+                """
+            )
+            for started_local, desc, amt_minor, fee_minor, curr, cls, direction, status in cursor.fetchall():
+                d = _parse_iso_date(started_local)
+                if d is None:
+                    continue
+                amt_int = int(amt_minor or 0)
+                rows.append(
+                    FinanceTx(
+                        day=d,
+                        started_local=str(started_local or ""),
+                        merchant=str(desc or "").strip() or "Unknown merchant",
+                        amount_major=abs(amt_int) / 100.0,
+                        signed_minor=amt_int,
+                        fee_minor=int(fee_minor or 0),
+                        currency=str(curr or "HUF").upper(),
+                        classification=str(cls or ""),
+                        direction=str(direction or ""),
+                        status=str(status or ""),
+                    )
+                )
+    except (OSError, sqlite3.Error):
+        return []
+    return rows
+
+
+def load_receipts(storage_root: Path) -> list[ReceiptRecord]:
+    """Read receipt-*.json files written by read_receipt.py (no pydantic dependency required)."""
+    receipts_dir = storage_root / "receipts"
+    if not receipts_dir.is_dir():
+        return []
+    records: list[ReceiptRecord] = []
+    for path in sorted(receipts_dir.glob("receipt-*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                continue
+        except (OSError, ValueError):
+            continue
+        items: list[ReceiptItemRecord] = []
+        for raw_item in data.get("items") or []:
+            if not isinstance(raw_item, dict):
+                continue
+            name = str(raw_item.get("name") or "").strip()
+            if not name:
+                continue
+            items.append(
+                ReceiptItemRecord(
+                    name=name,
+                    quantity=float(raw_item["quantity"]) if raw_item.get("quantity") is not None else None,
+                    unit=str(raw_item["unit"]).strip() if raw_item.get("unit") else None,
+                    unit_price=float(raw_item["unit_price"]) if raw_item.get("unit_price") is not None else None,
+                    line_total=float(raw_item["line_total"]) if raw_item.get("line_total") is not None else None,
+                )
+            )
+        total_val = float(data["total"]) if data.get("total") is not None else None
+        records.append(
+            ReceiptRecord(
+                day=_parse_iso_date(data.get("date")),
+                merchant=str(data.get("merchant") or "Unknown merchant").strip() or "Unknown merchant",
+                total=total_val,
+                currency=str(data.get("currency") or "HUF").upper(),
+                items=tuple(items),
+            )
+        )
+    return records
+
+
+def load_calendar_events(storage_root: Path) -> list[CalendarRecord]:
+    """Read calendar_events from calendar/calendar.sqlite3."""
+    db_path = storage_root / "calendar" / "calendar.sqlite3"
+    if not db_path.is_file():
+        return []
+    events: list[CalendarRecord] = []
+    try:
+        with closing(_open_readonly(db_path)) as db:
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "calendar_events" not in tables:
+                return []
+            rows = db.execute(
+                "SELECT id, title, start_iso, end_iso, is_all_day, location, source "
+                "FROM calendar_events ORDER BY start_iso ASC"
+            ).fetchall()
+            for eid, title, s_iso, e_iso, all_day, loc, src in rows:
+                s_dt = _parse_iso_dt(s_iso)
+                e_dt = _parse_iso_dt(e_iso)
+                if s_dt is None or e_dt is None:
+                    continue
+                events.append(
+                    CalendarRecord(
+                        event_id=str(eid),
+                        title=str(title or "Untitled event").strip(),
+                        start=s_dt,
+                        end=e_dt,
+                        is_all_day=bool(all_day),
+                        location=str(loc or "").strip(),
+                        source=str(src or "phone"),
+                    )
+                )
+    except (OSError, sqlite3.Error):
+        return []
+    return events
+
+
+def compute_free_windows(
+    day_events: Sequence[CalendarRecord],
+    day: date,
+    *,
+    waking_start_hour: int = 8,
+    waking_end_hour: int = 22,
+    min_minutes: int = 45,
+) -> list[FreeWindow]:
+    """Compute unoccupied waking-hours gaps on `day` (ignoring all-day reminders)."""
+    tz = day_events[0].start.tzinfo if day_events else None
+    win_start = datetime.combine(day, time(waking_start_hour, 0), tzinfo=tz)
+    win_end = datetime.combine(day, time(waking_end_hour, 0), tzinfo=tz)
+
+    busy: list[tuple[datetime, datetime]] = []
+    for ev in day_events:
+        if ev.is_all_day:
+            continue
+        s = ev.start.replace(tzinfo=tz) if ev.start.tzinfo != tz else ev.start
+        e = ev.end.replace(tzinfo=tz) if ev.end.tzinfo != tz else ev.end
+        s = max(s, win_start)
+        e = min(e, win_end)
+        if e > s:
+            busy.append((s, e))
+
+    busy.sort()
+    merged: list[tuple[datetime, datetime]] = []
+    for s, e in busy:
+        if merged and s <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], e))
+        else:
+            merged.append((s, e))
+
+    slots: list[FreeWindow] = []
+    cursor = win_start
+    for s, e in merged:
+        if s > cursor:
+            mins = int((s - cursor).total_seconds() // 60)
+            if mins >= min_minutes:
+                slots.append(FreeWindow(cursor, s, mins))
+        cursor = max(cursor, e)
+    if win_end > cursor:
+        mins = int((win_end - cursor).total_seconds() // 60)
+        if mins >= min_minutes:
+            slots.append(FreeWindow(cursor, win_end, mins))
+    return slots
+
+
+def _find_health_db(storage_root: Path) -> Path | None:
+    for name in ("demo-seeder-history-v1.sqlite3", "toolbox-history-v1.sqlite3"):
+        p = storage_root / name
+        if p.is_file():
+            return p
+    return None
+
+
+def load_health_days(storage_root: Path) -> dict[date, HealthDay]:
+    """Read daily aggregates and derived_sleep from warren_health_connect SQLite cache.
+
+    Strictly preserves None for missing readings (never replaces NULL with 0).
+    """
+    db_path = _find_health_db(storage_root)
+    if db_path is None:
+        return {}
+
+    steps_by_day: dict[date, int | None] = {}
+    sleep_by_day: dict[date, float | None] = {}
+    exercise_by_day: dict[date, int | None] = {}
+    all_days: set[date] = set()
+
+    try:
+        with closing(_open_readonly(db_path)) as db:
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "daily" in tables:
+                for metric, day_str, val in db.execute("SELECT metric, day, value FROM daily").fetchall():
+                    d = _parse_iso_date(day_str)
+                    if d is None:
+                        continue
+                    all_days.add(d)
+                    m = str(metric).strip().lower()
+                    if m == "steps":
+                        steps_by_day[d] = int(val) if val is not None else None
+                    elif m == "sleep":
+                        sleep_by_day[d] = round(int(val) / 3600.0, 2) if val is not None else None
+                    elif m == "exercise":
+                        exercise_by_day[d] = int(round(int(val) / 60.0)) if val is not None else None
+
+            # Prefer derived_sleep.wake_duration_seconds when available (matches SLEEP-FEATURES.md)
+            if "derived_sleep" in tables:
+                for day_str, wake_sec, status in db.execute(
+                    "SELECT day, wake_duration_seconds, status FROM derived_sleep"
+                ).fetchall():
+                    d = _parse_iso_date(day_str)
+                    if d is None:
+                        continue
+                    all_days.add(d)
+                    if wake_sec is not None and str(status).lower() in {"ok", "complete", "partial"}:
+                        sleep_by_day[d] = round(int(wake_sec) / 3600.0, 2)
+    except (OSError, sqlite3.Error):
+        return {}
+
+    return {
+        d: HealthDay(
+            day=d,
+            steps=steps_by_day.get(d),
+            sleep_hours=sleep_by_day.get(d),
+            exercise_minutes=exercise_by_day.get(d),
+        )
+        for d in sorted(all_days)
+    }
